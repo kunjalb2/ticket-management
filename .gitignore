@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# Logs
+*.log
+logs/
+
+# Env & secrets — personal files ignored; committed templates negated
+# (feature 010: .env.example documents settings, .env.testing drives tests)
+.env
+.env.*
+!.env.example
+!.env.testing
+
+# Local databases / dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+
+# Claude Code — keep shared skills/settings, ignore personal state
+.claude/settings.local.json

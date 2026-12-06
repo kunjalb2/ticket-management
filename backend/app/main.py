@@ -1,0 +1,37 @@
+"""FastAPI application factory (T003)."""
+
+from fastapi import FastAPI
+
+from app.core.config import get_settings
+
+from app.api import (
+    auth,
+    notifications,
+    categories,
+    dashboard,
+    members,
+    skill_profiles,
+    teams,
+    tickets,
+    users,
+)
+
+
+def create_app() -> FastAPI:
+    # Feature 010 (FR-010): validate environment configuration at startup —
+    # a malformed value must abort boot here, not fail on the first request.
+    get_settings()
+    app = FastAPI(title="Ticket Management API")
+    app.include_router(auth.router)
+    app.include_router(categories.router)
+    app.include_router(teams.router)
+    app.include_router(users.router)
+    app.include_router(members.router)
+    app.include_router(skill_profiles.router)
+    app.include_router(tickets.router)
+    app.include_router(notifications.router)
+    app.include_router(dashboard.router)
+    return app
+
+
+app = create_app()

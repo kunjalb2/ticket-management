@@ -1,0 +1,17 @@
+# Runtime dependencies — pinned to the verified-working versions (see
+# specs/010-env-file-configuration: newer openai/SQLAlchemy majors break the
+# repo's tests/typing; keep these upper bounds in mind when upgrading).
+# Install:  .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+SQLAlchemy==2.1.10
+greenlet==3.2.4
+alembic==1.20.1
+asyncmy==0.2.9
+pydantic==2.14.4
+pydantic-settings==2.16.4
+# Direct dependency: tests/conftest.py loads .env.testing via dotenv (feature 010)
+python-dotenv==1.2.4
+argon2-cffi==25.1.0
+openai==1.109.1

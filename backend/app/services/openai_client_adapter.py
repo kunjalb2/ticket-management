@@ -1,0 +1,101 @@
+"""Thin async adapter around the OpenAI SDK (feature 004, research D1/D3).
+
+This module is the ONLY import site of `openai` in application code — every
+other layer sees typed Pydantic values in, typed errors out (research D9):
+tests stub `recommend` at this seam, so no live API call ever happens.
+
+The SDK's `chat.completions.parse` sends `RecommendationResponse`'s JSON
+Schema as a strict structured-output `response_format` and hands back a
+validated instance; anything that does not parse is a failure (FR-004).
+"""
+
+import json
+
+from openai import AsyncOpenAI, APIError, APITimeoutError
+from pydantic import ValidationError
+
+from app.core.config import get_settings
+from app.schemas.ai_recommendation import (
+    CandidateProfile,
+    RecommendationResponse,
+)
+
+_SYSTEM_PROMPT = (
+    "You assign support tickets. Given a ticket's category and description "
+    "and the profiles of every active Support team member, pick the single "
+    "best-matched member and rank the remaining candidates. Judge only on "
+    "the skill/bio fit shown in the profiles. Answer strictly in the "
+    "provided structured format: confidence values between 0 and 1, plain-"
+    "language reasoning of at most 1500 characters."
+)
+
+
+class AiError(Exception):
+    """Base class for typed AI failures (research D9)."""
+
+
+class AiTimeout(AiError):
+    """The call exceeded the configured timeout (FR-003)."""
+
+
+class AiUnavailable(AiError):
+    """Connectivity or API-level failure (FR-003)."""
+
+
+class AiInvalidResponse(AiError):
+    """Refusal or output that violates the structured schema (FR-004)."""
+
+
+def _user_prompt(
+    category_name: str,
+    description: str,
+    candidates: list[CandidateProfile],
+) -> str:
+    profiles = [c.model_dump() for c in candidates]
+    return (
+        f"Ticket category: {category_name}\n"
+        f"Ticket description:\n{description}\n\n"
+        "Candidate Support members (recommend one of these member_ids):\n"
+        f"{json.dumps(profiles, ensure_ascii=False, indent=2)}"
+    )
+
+
+async def recommend(
+    category_name: str,
+    description: str,
+    candidates: list[CandidateProfile],
+) -> RecommendationResponse:
+    """One bounded structured-output call (research D1/D4)."""
+    settings = get_settings()
+    client = AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+    )
+    try:
+        completion = await client.chat.completions.parse(
+            model=settings.openai_model,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": _user_prompt(
+                        category_name, description, candidates
+                    ),
+                },
+            ],
+            response_format=RecommendationResponse,
+        )
+    except APITimeoutError as exc:
+        raise AiTimeout("OpenAI call timed out") from exc
+    except APIError as exc:
+        raise AiUnavailable(f"OpenAI API error: {exc}") from exc
+    except ValidationError as exc:
+        raise AiInvalidResponse("Model output failed schema validation") from exc
+
+    parsed = completion.choices[0].message.parsed
+    if not isinstance(parsed, RecommendationResponse):
+        raise AiInvalidResponse(
+            "Model refused or returned no structured payload"
+        )
+    return parsed

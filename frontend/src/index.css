@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Visible focus ring utility for keyboard navigation on every interactive control (FR-032) */
+  :focus-visible {
+    outline: 2px solid theme("colors.blue.600");
+    outline-offset: 2px;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid theme("colors.blue.600");
+    outline-offset: 2px;
+  }
+}
