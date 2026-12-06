@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import get_current_user, get_db_session
 from app.models.user import User
 from app.schemas.notification import (
+    MarkAllReadOut,
     NotificationListOut,
     NotificationOut,
     UnreadCountOut,
@@ -42,6 +43,17 @@ async def get_unread_count(
     return UnreadCountOut(
         unread_count=await notification_service.unread_count(db, current_user)
     )
+
+
+@router.post("/read-all")
+async def mark_all_notifications_read(
+    db: AsyncSession = db_dep,
+    current_user: User = current_user,
+) -> MarkAllReadOut:
+    """Bulk mark-read (feature 012): any authenticated user, no role gate —
+    every user owns their own notifications."""
+    marked = await notification_service.mark_all_read(db, current_user)
+    return MarkAllReadOut(marked_count=marked, unread_count=0)
 
 
 @router.post("/{notification_id}/read")

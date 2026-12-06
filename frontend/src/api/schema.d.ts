@@ -604,6 +604,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark All Notifications Read
+         * @description Bulk mark-read (feature 012): any authenticated user, no role gate —
+         *     every user owns their own notifications.
+         */
+        post: operations["mark_all_notifications_read_api_notifications_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{notification_id}/read": {
         parameters: {
             query?: never;
@@ -870,6 +891,19 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * MarkAllReadOut
+         * @description Response for POST /read-all (feature 012, contracts/api.md).
+         *
+         *     `unread_count` is always 0 on success but returned so the payload is
+         *     self-describing (consistent with GET /unread-count).
+         */
+        MarkAllReadOut: {
+            /** Marked Count */
+            marked_count: number;
+            /** Unread Count */
+            unread_count: number;
         };
         /**
          * MemberPublic
@@ -2720,6 +2754,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadCountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_all_notifications_read_api_notifications_read_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkAllReadOut"];
                 };
             };
             /** @description Validation Error */

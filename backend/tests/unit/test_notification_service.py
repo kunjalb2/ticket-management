@@ -3,11 +3,13 @@
 Recipient rule: author=creator → assignee; author=anyone else → creator;
 unassigned + creator author → nobody; never the author (self); type is
 `question` iff is_question AND recipient is the ticket creator; messages are
-rendered at write time. All pure — no database.
+rendered at write time. Recipient-rule tests are pure — no database; the
+`mark_all_read` bulk-read tests (feature 012) use the shared `db` fixture.
 """
 
 from app.models.notification import NotificationType
 from app.models.ticket import Ticket
+from tests.conftest import make_ticket  # noqa: F401 — fixture helper
 from app.services import notification_service
 
 
@@ -109,6 +111,122 @@ def test_unassigned_creator_comment_builds_nothing() -> None:
         )
         == []
     )
+
+
+# --- mark_all_read (feature 012, T002) ----------------------------------------------
+# Bulk read: recipient-scoped UPDATE flipping every unread row of the acting
+# user to is_read=True; already-read rows untouched; accurate count;
+# idempotent (second call → 0); never touches another user's rows (FR-002).
+
+
+async def test_mark_all_read_flips_all_unread_rows(db, ticket_env) -> None:
+    from tests.helpers import make_user
+
+    from app.models.notification import Notification
+
+    ticket = await make_ticket(db, ticket_env.requester, ticket_env.category_open)
+    user = await make_user(db, email="bulk.a@example.com")
+    rows = [
+        Notification(recipient_id=user.id, type="comment", message=f"m{i}",
+                     ticket_id=ticket.id, comment_id=None, is_read=False)
+        for i in range(3)
+    ]
+    db.add_all(rows)
+    await db.flush()
+
+    from app.services import notification_service
+
+    marked = await notification_service.mark_all_read(db, user)
+
+    assert marked == 3
+    await db.refresh(rows[0])
+    await db.refresh(rows[2])
+    assert all(r.is_read for r in rows)
+
+
+async def test_mark_all_read_leaves_already_read_rows_untouched(
+    db, ticket_env
+) -> None:
+    from tests.helpers import make_user
+
+    from app.models.notification import Notification
+
+    ticket = await make_ticket(db, ticket_env.requester, ticket_env.category_open)
+    user = await make_user(db, email="bulk.b@example.com")
+    read_row = Notification(recipient_id=user.id, type="comment", message="r",
+                            ticket_id=ticket.id, comment_id=None, is_read=True)
+    db.add(read_row)
+    await db.flush()
+    read_before = read_row.is_read
+
+    from app.services import notification_service
+
+    marked = await notification_service.mark_all_read(db, user)
+
+    assert marked == 0
+    await db.refresh(read_row)
+    assert read_row.is_read == read_before is True
+
+
+async def test_mark_all_read_returns_accurate_count_mixed_rows(
+    db, ticket_env
+) -> None:
+    """Mixed unread/read rows: count reflects only the flipped rows."""
+    from tests.helpers import make_user
+
+    from app.models.notification import Notification
+
+    ticket = await make_ticket(db, ticket_env.requester, ticket_env.category_open)
+    user = await make_user(db, email="bulk.c@example.com")
+    db.add_all(
+        [
+            Notification(recipient_id=user.id, type="comment", message="u1",
+                         ticket_id=ticket.id, comment_id=None, is_read=False),
+            Notification(recipient_id=user.id, type="comment", message="r1",
+                         ticket_id=ticket.id, comment_id=None, is_read=True),
+            Notification(recipient_id=user.id, type="comment", message="u2",
+                         ticket_id=ticket.id, comment_id=None, is_read=False),
+        ]
+    )
+    await db.flush()
+
+    from app.services import notification_service
+
+    assert await notification_service.mark_all_read(db, user) == 2
+    # Idempotent second call (FR-008): nothing left to mark.
+    assert await notification_service.mark_all_read(db, user) == 0
+
+
+async def test_mark_all_read_is_scoped_to_acting_user(db, ticket_env) -> None:
+    """User A's bulk read never touches user B's rows (FR-002)."""
+    from tests.helpers import make_user
+
+    from app.models.notification import Notification
+
+    ticket = await make_ticket(db, ticket_env.requester, ticket_env.category_open)
+    user_a = await make_user(db, email="bulk.a2@example.com")
+    user_b = await make_user(db, email="bulk.b2@example.com")
+    a_rows = [
+        Notification(recipient_id=user_a.id, type="comment", message="a",
+                     ticket_id=ticket.id, comment_id=None, is_read=False)
+        for _ in range(2)
+    ]
+    b_rows = [
+        Notification(recipient_id=user_b.id, type="comment", message="b",
+                     ticket_id=ticket.id, comment_id=None, is_read=False)
+        for _ in range(2)
+    ]
+    db.add_all(a_rows + b_rows)
+    await db.flush()
+
+    from app.services import notification_service
+
+    marked = await notification_service.mark_all_read(db, user_a)
+
+    assert marked == 2
+    await db.refresh(b_rows[0])
+    await db.refresh(b_rows[1])
+    assert all(r.is_read is False for r in b_rows)
 
 
 # --- Status-change notifications (feature 009, research D5) ------------------------

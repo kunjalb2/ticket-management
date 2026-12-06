@@ -8,7 +8,10 @@ on another user's notification is an indistinguishable 404 (no existence
 leak, research D10).
 """
 
-from sqlalchemy import func, select
+from typing import Any, cast
+
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -146,3 +149,21 @@ async def mark_read(db: AsyncSession, user: User, notification_id: int) -> Notif
     await db.commit()
     await db.refresh(notification)
     return notification
+
+
+async def mark_all_read(db: AsyncSession, user: User) -> int:
+    """Flip every unread notification of `user` to read in a single bulk
+    UPDATE (feature 012, research D3) — one round trip regardless of row
+    count. The `recipient_id` filter IS the authorization boundary: no other
+    user's row is ever matched. Idempotent: zero unread rows → 0 changes."""
+    result = await db.execute(
+        update(Notification)
+        .where(
+            Notification.recipient_id == user.id,
+            Notification.is_read.is_(False),
+        )
+        .values(is_read=True)
+    )
+    await db.commit()
+    cursor_result = cast(CursorResult[Any], result)
+    return int(cursor_result.rowcount or 0)

@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { BellRing, HelpCircle, MessageSquare, RefreshCw } from "lucide-react";
 import {
+  useMarkAllRead,
   useMarkRead,
   useNotifications,
 } from "./hooks";
+import { useToast } from "../../components/ui/Toast";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -75,10 +77,41 @@ function NotificationRow({
 export default function NotificationsPage() {
   const notifications = useNotifications();
   const markRead = useMarkRead();
+  const markAll = useMarkAllRead();
+  const { show } = useToast();
+
+  const markAllRead = () => {
+    markAll.mutate(undefined, {
+      onError: (error: Error) => {
+        show({
+          kind: "error",
+          message: error.message || "Failed to mark all notifications as read",
+        });
+      },
+    });
+  };
+
+  // Disabled whenever there is nothing to mark (feature 012, FR-003/004):
+  // no notifications at all, or unread count 0. Composes with the in-flight
+  // guard so the button cannot double-fire (FR-008).
+  const nothingToMark =
+    (notifications.data?.items.length ?? 0) === 0 ||
+    (notifications.data?.unread_count ?? 0) === 0;
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="mb-4 text-xl font-semibold text-gray-900">Notifications</h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold text-gray-900">Notifications</h1>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={nothingToMark || markAll.isPending}
+          loading={markAll.isPending}
+          onClick={markAllRead}
+        >
+          Mark all read
+        </Button>
+      </div>
 
       {notifications.isLoading ? (
         <div className="space-y-2" data-testid="notifications-loading">
