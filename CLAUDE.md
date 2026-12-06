@@ -12,18 +12,20 @@ Ticket Management System built feature-by-feature via the Spec-Kit workflow. Eac
 
 ```bash
 cd backend
-# NOTE: the checked-in venv uses a Windows-style Scripts/ layout; a freshly
-# created venv on macOS/Linux would use .venv/bin/ instead.
-.venv/Scripts/pip install -e .                       # setup
-.venv/Scripts/alembic upgrade head                   # apply migrations
-.venv/Scripts/python -m pytest                       # all tests (unit + integration)
-.venv/Scripts/python -m pytest tests/unit/test_user_service.py            # one file
-.venv/Scripts/python -m pytest tests/unit/test_user_service.py::test_name # one test
-.venv/Scripts/python -m mypy app                     # strict type gate
-.venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
+# venv path differs by OS: .venv/bin/ on macOS/Linux (this checkout),
+# .venv/Scripts/ on Windows. Substitute accordingly in every command below.
+.venv/bin/pip install -e .                       # setup
+.venv/bin/alembic upgrade head                   # apply migrations
+.venv/bin/python -m pytest                       # all tests (unit + integration)
+.venv/bin/python -m pytest tests/unit/test_user_service.py            # one file
+.venv/bin/python -m pytest tests/unit/test_user_service.py::test_name # one test
+.venv/bin/python -m mypy app                     # strict type gate
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
 Tests require MySQL 8 on localhost:3306 (`root`, no password); integration tests auto-create/drop the `ticket_management_test` database. `pytest-asyncio` is in auto mode — async tests need no marker.
+
+**Known pre-existing failures** (as of feature 011, fail identically on a clean tree — don't chase them in unrelated work): 9 backend AI-assignment tests (`tests/integration/test_ai_assignment*.py`, `test_ai_detail_visibility.py`, `test_ai_override_audit.py`, `tests/unit/test_ai_assignment_service.py` — greenlet/MissingGreenlet issues) and one flaky frontend board test (`TicketBoardPage.test.tsx` same-column drop, pass/retry dependent). `npm run test` is otherwise green; mypy and `tsc --noEmit` are clean.
 
 ### Environment files (feature 010)
 
@@ -52,6 +54,21 @@ npx tsc --noEmit                    # strict type gate
 1. Restart the backend (so `/openapi.json` reflects the change).
 2. `npm run generate-api` in `frontend/` — regenerates `src/api/schema.d.ts`, the single source of truth for frontend types (imported via `src/api/client.ts`).
 
+### Docker deployment (feature 011)
+
+Exactly three services — `db` (MySQL 8 + named volume `db-data`), `backend` (runs `alembic upgrade head` before serving), `frontend` (nginx serving the Vite build with SPA fallback, proxying `/api` same-origin to the backend). Single published port (`FRONTEND_PORT`, default 8080); the only required input is `MYSQL_ROOT_PASSWORD`; every other setting has a safe default (full env-var map in the `docker-compose.yml` header). Override config via a host-local `.env` beside `docker-compose.yml` — no rebuilds.
+
+```bash
+docker compose up -d --build          # start full stack; browser entry http://localhost:8080
+docker compose ps                     # health truth per service (backend probes /api/health)
+docker compose down                   # stop; data preserved
+docker compose down -v                # ⚠ destroys ALL deployment data
+docker compose exec -e INITIAL_ADMIN_NAME="System Admin" -e INITIAL_ADMIN_EMAIL=admin@ticket.local \
+  -e INITIAL_ADMIN_PASSWORD=change-me-please backend python scripts/create_initial_admin.py
+```
+
+Upgrade procedure: rebuild images → `docker compose up -d` — startup migrations apply automatically; volume untouched. Full runbook: `specs/011-docker-deployment/quickstart.md`. Note: the backend image ships runtime deps only (no pytest/mypy); frontend image is nginx + static build only (Node exists in the discarded build stage). Docker's restart policy auto-recovers unexpected exits but deliberately does NOT restart containers stopped via `docker compose kill`/`stop` (manual admin action).
+
 ### End-to-end validation
 
 `scripts/e2e_validate.py` — run with the backend up on :8000 and the bootstrapped Super Admin present. `scripts/quickstart_003_walk.py` walks the feature-003 ticket flow; `scripts/seed_ai_demo_data.sql` seeds demo data for exercising feature-004 AI assignment. Bootstrap the admin first:
@@ -59,14 +76,14 @@ npx tsc --noEmit                    # strict type gate
 ```bash
 cd backend
 INITIAL_ADMIN_NAME="System Admin" INITIAL_ADMIN_EMAIL=admin@ticket.local \
-INITIAL_ADMIN_PASSWORD=change-me-please .venv/Scripts/python scripts/create_initial_admin.py
+INITIAL_ADMIN_PASSWORD=change-me-please .venv/bin/python scripts/create_initial_admin.py
 ```
 
 ## Architecture
 
 ### Features (build/dependency order)
 
-`specs/` numbering is also the dependency order: 001 user/team management (roles: Super Admin / Team Leader / Team Member; cookie sessions; many-to-many team leadership) → 002 issue categories (active + needs-approval flags) → 003 ticket lifecycle (state machine, immutable history, approval workflow, manual assignment) → 004 AI ticket assignment → 005 role-scoped dashboards + filterable ticket list → 006 frontend UI modernization (backend unchanged) → 007 skill profile management (completes 001's never-built skill/bio scope; feeds 004's AI matching) → 009 ticket Kanban board.
+`specs/` numbering is also the dependency order: 001 user/team management (roles: Super Admin / Team Leader / Team Member; cookie sessions; many-to-many team leadership) → 002 issue categories (active + needs-approval flags) → 003 ticket lifecycle (state machine, immutable history, approval workflow, manual assignment) → 004 AI ticket assignment → 005 role-scoped dashboards + filterable ticket list → 006 frontend UI modernization (backend unchanged) → 007 skill profile management (completes 001's never-built skill/bio scope; feeds 004's AI matching) → 008 ticket comments/Q&A + notifications → 009 ticket Kanban board → 010 env-file configuration → 011 Docker deployment (`docker-compose.yml` at repo root; see below).
 
 ### Backend layering (`backend/app/`)
 

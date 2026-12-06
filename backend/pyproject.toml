@@ -10,6 +10,9 @@ dependencies = [
     "greenlet>=3.0",
     "alembic>=1.13",
     "asyncmy>=0.2.9",
+    # Required by asyncmy for MySQL 8's default caching_sha2_password auth
+    # (surfaced by the 011 containerized deployment against the mysql:8 image).
+    "cryptography>=42",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "argon2-cffi>=23.1",

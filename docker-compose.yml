@@ -1,0 +1,85 @@
+# Feature 011 deployment — the single orchestration surface (contracts/deployment.md).
+#
+# Exactly three services (FR-015). Validation check (T007):
+#   docker compose config --services   →  backend, db, frontend
+#
+# Configuration (data-model.md): every setting is external (FR-005) — override
+# via a host-local .env beside this file or real environment variables (feature 010
+# precedence reused). The ONLY required input is MYSQL_ROOT_PASSWORD; everything
+# else has a safe local default below. Committed files contain interpolation
+# syntax only, never values (FR-006).
+#
+#   DATABASE_URL                 (composed — points at the db service)
+#   MYSQL_ROOT_PASSWORD          REQUIRED, no default
+#   OPENAI_API_KEY               default empty = documented ai_fallback degraded mode
+#   OPENAI_MODEL                 default gpt-4.1-mini
+#   OPENAI_TIMEOUT_SECONDS       default 10
+#   SESSION_TTL_DAYS             default 7
+#   LOCKOUT_THRESHOLD            default 5
+#   LOCKOUT_WINDOW_MINUTES       default 15
+#   COOKIE_SECURE                default false — set true only behind external TLS
+#   SKILL_TAG_MAX                default 20
+#   FRONTEND_PORT                default 8080 (the single published port)
+#
+# ⚠ `docker compose down -v` destroys ALL deployment data — the only
+# data-destroying command (see specs/011-docker-deployment/quickstart.md).
+
+services:
+  db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ticket_management
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      # Server-liveness ping; the init race is covered by the backend's
+      # bounded migration retry (backend/Dockerfile CMD, research D3).
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: mysql+asyncmy://root:${MYSQL_ROOT_PASSWORD}@db:3306/ticket_management
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS:-10}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
+      LOCKOUT_THRESHOLD: ${LOCKOUT_THRESHOLD:-5}
+      LOCKOUT_WINDOW_MINUTES: ${LOCKOUT_WINDOW_MINUTES:-15}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SKILL_TAG_MAX: ${SKILL_TAG_MAX:-20}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # FR-009: probe the health contract (contracts/health-endpoint.md) via
+      # stdlib only — the slim image ships no curl/wget.
+      test: ["CMD", "python", "-c", "import sys, urllib.request as u; sys.exit(0 if u.urlopen('http://localhost:8000/api/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
+    healthcheck:
+      # FR-009: nginx serving the app = healthy (busybox wget ships with the
+      # alpine base image).
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  db-data:

@@ -9,6 +9,7 @@ from app.api import (
     notifications,
     categories,
     dashboard,
+    health,
     members,
     skill_profiles,
     teams,
@@ -23,6 +24,7 @@ def create_app() -> FastAPI:
     get_settings()
     app = FastAPI(title="Ticket Management API")
     app.include_router(auth.router)
+    app.include_router(health.router)
     app.include_router(categories.router)
     app.include_router(teams.router)
     app.include_router(users.router)
