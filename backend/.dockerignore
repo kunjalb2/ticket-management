@@ -1,0 +1,15 @@
+# Feature 011: keep the backend build context minimal (FR-003) and
+# secret-free (FR-006). The image receives ONLY: app/, alembic/,
+# alembic.ini, scripts/, pyproject.toml.
+.env
+.env.*
+.venv/
+venv/
+tests/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+.git/

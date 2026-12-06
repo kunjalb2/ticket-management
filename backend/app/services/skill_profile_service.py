@@ -49,7 +49,7 @@ async def can_manage_skills(actor: User, target_user: User, db: AsyncSession) ->
 
 def _format_skill_display(skill: Any) -> str:
     if isinstance(skill, dict):
-        name = skill.get("name", "")
+        name = str(skill.get("name", ""))
         prof = skill.get("proficiency")
         return f"{name} ({prof})" if prof else name
     if isinstance(skill, SkillItem):

@@ -1,0 +1,13 @@
+# Feature 011: keep the frontend build context minimal (FR-003) and
+# secret-free (FR-006). The build stage receives source + configs only;
+# the runtime stage receives ONLY dist/ + nginx.conf.
+node_modules/
+dist/
+.env
+.env.*
+.env.example
+coverage/
+src/**/*.test.ts
+src/**/*.test.tsx
+src/test-setup.ts
+.git/
