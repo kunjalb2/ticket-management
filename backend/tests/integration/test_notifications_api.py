@@ -158,3 +158,152 @@ async def test_notification_endpoints_401_unauthenticated(
         await client.get("/api/notifications/unread-count")
     ).status_code == 401
     assert (await client.post("/api/notifications/1/read")).status_code == 401
+
+
+# --- read-all (feature 012, T003) ---------------------------------------------------
+
+
+async def test_read_all_marks_every_unread_and_reports_counts(
+    client, db, ticket_env
+) -> None:
+    ticket = await _assigned_ticket(db, ticket_env)
+    await login_as(client, db, ticket_env.member_a)
+    await _post_comment(client, ticket.id, "one")
+    await _post_comment(client, ticket.id, "two")
+    await _post_comment(client, ticket.id, "three")
+
+    await login_as(client, db, ticket_env.requester)
+    res = await client.post("/api/notifications/read-all")
+    assert res.status_code == 200, res.text
+    # Exact response schema — no extra fields (contracts/api.md).
+    assert res.json() == {"marked_count": 3, "unread_count": 0}
+
+
+async def test_read_all_requires_authentication(client, db, ticket_env) -> None:
+    assert (await client.post("/api/notifications/read-all")).status_code == 401
+
+
+async def test_read_all_reflected_in_listing(client, db, ticket_env) -> None:
+    ticket = await _assigned_ticket(db, ticket_env)
+    await login_as(client, db, ticket_env.member_a)
+    await _post_comment(client, ticket.id, "a")
+    await _post_comment(client, ticket.id, "b")
+
+    await login_as(client, db, ticket_env.requester)
+    res = await client.post("/api/notifications/read-all")
+    assert res.status_code == 200
+
+    out = await client.get("/api/notifications")
+    body = out.json()
+    assert body["unread_count"] == 0
+    assert len(body["items"]) == 2
+    assert all(n["is_read"] is True for n in body["items"])
+
+    count = await client.get("/api/notifications/unread-count")
+    assert count.json() == {"unread_count": 0}
+
+
+async def test_read_all_is_idempotent(client, db, ticket_env) -> None:
+    ticket = await _assigned_ticket(db, ticket_env)
+    await login_as(client, db, ticket_env.member_a)
+    await _post_comment(client, ticket.id, "only")
+
+    await login_as(client, db, ticket_env.requester)
+    first = await client.post("/api/notifications/read-all")
+    assert first.json() == {"marked_count": 1, "unread_count": 0}
+
+    second = await client.post("/api/notifications/read-all")
+    assert second.status_code == 200
+    assert second.json() == {"marked_count": 0, "unread_count": 0}
+
+
+# --- strictly personal scope (feature 012, T015 — US3) -------------------------------
+
+
+async def _seed_mutual_unread(client, db, ticket_env):
+    """Requester and member_a each hold one unread notification."""
+    ticket = await _assigned_ticket(db, ticket_env)
+    await login_as(client, db, ticket_env.member_a)
+    await _post_comment(client, ticket.id, "to requester")  # → requester unread
+    await login_as(client, db, ticket_env.requester)
+    await _post_comment(client, ticket.id, "to assignee")  # → member_a unread
+    return ticket
+
+
+async def test_read_all_is_scoped_to_acting_user(client, db, ticket_env) -> None:
+    await _seed_mutual_unread(client, db, ticket_env)
+
+    # User A (requester) marks all → only A's rows flip.
+    await login_as(client, db, ticket_env.requester)
+    res = await client.post("/api/notifications/read-all")
+    assert res.status_code == 200
+    assert res.json() == {"marked_count": 1, "unread_count": 0}
+
+    # User B (member_a) keeps their own unread row untouched (FR-002).
+    await login_as(client, db, ticket_env.member_a)
+    out = await client.get("/api/notifications")
+    body = out.json()
+    assert body["unread_count"] == 1
+    assert len(body["items"]) == 1
+    assert body["items"][0]["is_read"] is False
+
+
+async def test_read_all_without_session_mutates_nothing(
+    client, db, ticket_env
+) -> None:
+    await _seed_mutual_unread(client, db, ticket_env)
+    read_before = (
+        (
+            await db.execute(
+                select(Notification).where(Notification.is_read.is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(read_before) == 0
+
+    # The seeding logins left a session cookie on this client — drop it so
+    # the request is genuinely unauthenticated (FR-010).
+    client.cookies.clear()
+    res = await client.post("/api/notifications/read-all")
+    assert res.status_code == 401
+
+    read_after = (
+        (
+            await db.execute(
+                select(Notification).where(Notification.is_read.is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(read_after) == len(read_before) == 0
+
+
+async def test_bulk_read_state_indistinguishable_from_per_item_read(
+    client, db, ticket_env
+) -> None:
+    """FR-011: bulk-read rows are the same is_read=True state as per-item
+    marks — no separate 'bulk-read' marker."""
+    ticket = await _assigned_ticket(db, ticket_env)
+    await login_as(client, db, ticket_env.member_a)
+    await _post_comment(client, ticket.id, "n1")  # → requester
+    await _post_comment(client, ticket.id, "n2")  # → requester
+
+    await login_as(client, db, ticket_env.requester)
+    items = (await client.get("/api/notifications")).json()["items"]
+    assert len(items) == 2
+
+    # Per-item mark the first…
+    per_item = await client.post(f"/api/notifications/{items[0]['id']}/read")
+    assert per_item.status_code == 200
+
+    # …then bulk-read the rest: only the remaining unread row is counted,
+    # and both rows end in the identical read state.
+    bulk = await client.post("/api/notifications/read-all")
+    assert bulk.json() == {"marked_count": 1, "unread_count": 0}
+
+    out = (await client.get("/api/notifications")).json()
+    assert out["unread_count"] == 0
+    assert all(n["is_read"] is True for n in out["items"])

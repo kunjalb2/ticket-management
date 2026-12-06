@@ -60,6 +60,178 @@ function mockApi() {
   });
 }
 
+// --- Mark all read (feature 012, T004/T012) ------------------------------------------
+
+describe("NotificationsPage mark-all-read", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockApi();
+  });
+
+  it("renders a Mark all read button (US1)", async () => {
+    renderAt("/notifications");
+    expect(
+      await screen.findByRole("button", { name: "Mark all read" }),
+    ).toBeInTheDocument();
+  });
+
+  it("clicking Mark all read calls the bulk endpoint and clears all rows without reload (FR-001/FR-006)", async () => {
+    const user = userEvent.setup();
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        const markedAll = api.POST.mock.calls.some(
+          (call: string[]) => call[0] === "/api/notifications/read-all",
+        );
+        return {
+          data: {
+            items: ITEMS.map((n) => ({ ...n, is_read: markedAll })),
+            unread_count: markedAll ? 0 : 1,
+          },
+        };
+      }
+      if (path === "/api/notifications/unread-count") {
+        const markedAll = api.POST.mock.calls.some(
+          (call: string[]) => call[0] === "/api/notifications/read-all",
+        );
+        return { data: { unread_count: markedAll ? 0 : 1 } };
+      }
+      return { data: [] };
+    });
+
+    renderAt("/notifications");
+    await screen.findByTestId("notification-list");
+    expect(screen.getAllByTestId("notification-row")[0]).toHaveAttribute(
+      "data-unread",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Mark all read" }));
+
+    await waitFor(() => {
+      expect(api.POST).toHaveBeenCalledWith("/api/notifications/read-all");
+    });
+    // Query invalidation refetches both queries — no page reload.
+    await waitFor(() => {
+      expect(
+        screen.getAllByTestId("notification-row").every(
+          (row) => row.getAttribute("data-unread") === "false",
+        ),
+      ).toBe(true);
+    });
+    expect(screen.queryByTestId("unread-pill")).not.toBeInTheDocument();
+  });
+
+  it("on bulk failure shows an error toast and rows stay unread (FR-009)", async () => {
+    const user = userEvent.setup();
+    api.POST.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications/read-all") {
+        return { error: { detail: "Bulk mark failed" }, data: null };
+      }
+      return { data: null };
+    });
+
+    renderAt("/notifications");
+    await user.click(await screen.findByRole("button", { name: "Mark all read" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    });
+    // Rows remain unread — no optimistic zeroing.
+    expect(screen.getAllByTestId("notification-row")[0]).toHaveAttribute(
+      "data-unread",
+      "true",
+    );
+    expect(screen.getByTestId("unread-pill")).toBeInTheDocument();
+  });
+
+  // --- disabled/enabled state matrix (feature 012, T012 — SC-003) ---------------------
+
+  it("empty list: button is visible but disabled (FR-003)", async () => {
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return { data: { items: [], unread_count: 0 } };
+      }
+      if (path === "/api/notifications/unread-count") {
+        return { data: { unread_count: 0 } };
+      }
+      return { data: [] };
+    });
+
+    renderAt("/notifications");
+    const button = await screen.findByRole("button", { name: "Mark all read" });
+    // Visibility is separate from disabled state — the FR-003 trap.
+    expect(button).toBeVisible();
+    expect(button).toBeDisabled();
+    // Nothing was marked — the button never invites a no-op.
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("all notifications read: button is disabled (FR-004)", async () => {
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return {
+          data: {
+            items: ITEMS.map((n) => ({ ...n, is_read: true })),
+            unread_count: 0,
+          },
+        };
+      }
+      if (path === "/api/notifications/unread-count") {
+        return { data: { unread_count: 0 } };
+      }
+      return { data: [] };
+    });
+
+    renderAt("/notifications");
+    await screen.findByTestId("notification-list");
+    expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("at least one unread: button is enabled (FR-005)", async () => {
+    renderAt("/notifications");
+    const button = await screen.findByRole("button", { name: "Mark all read" });
+    await waitFor(() => {
+      expect(button).toBeEnabled();
+    });
+  });
+
+  it("after a successful mark-all the button transitions to disabled without reload (US1 scenario 4)", async () => {
+    const user = userEvent.setup();
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        const markedAll = api.POST.mock.calls.some(
+          (call: string[]) => call[0] === "/api/notifications/read-all",
+        );
+        return {
+          data: {
+            items: ITEMS.map((n) => ({ ...n, is_read: markedAll })),
+            unread_count: markedAll ? 0 : 1,
+          },
+        };
+      }
+      if (path === "/api/notifications/unread-count") {
+        const markedAll = api.POST.mock.calls.some(
+          (call: string[]) => call[0] === "/api/notifications/read-all",
+        );
+        return { data: { unread_count: markedAll ? 0 : 1 } };
+      }
+      return { data: [] };
+    });
+
+    renderAt("/notifications");
+    await screen.findByTestId("notification-list");
+    const button = await screen.findByRole("button", { name: "Mark all read" });
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(button).toBeDisabled();
+    });
+  });
+});
+
 function renderAt(entry: string) {
   const router = createMemoryRouter(
     [

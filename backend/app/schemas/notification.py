@@ -26,3 +26,13 @@ class NotificationListOut(BaseModel):
 
 class UnreadCountOut(BaseModel):
     unread_count: int
+
+
+class MarkAllReadOut(BaseModel):
+    """Response for POST /read-all (feature 012, contracts/api.md).
+
+    `unread_count` is always 0 on success but returned so the payload is
+    self-describing (consistent with GET /unread-count)."""
+
+    marked_count: int
+    unread_count: int
