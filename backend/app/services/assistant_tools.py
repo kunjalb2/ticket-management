@@ -28,7 +28,12 @@ from app.models.assistant import (
 from app.models.ticket import TicketStatus
 from app.models.user import User
 from app.schemas.assistant import CommentDraftPayload, TicketDraftPayload
-from app.services import comment_service, notification_service, ticket_service
+from app.services import (
+    category_service,
+    comment_service,
+    notification_service,
+    ticket_service,
+)
 
 SEARCH_RESULT_LIMIT = 20
 
@@ -78,10 +83,21 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "propose_ticket",
             "description": (
-                "DRAFT a new ticket for the user to confirm. Call only when "
-                "all required details (description, category_id, priority) "
-                "are known; otherwise ask the user first. Drafting creates "
-                "nothing — the user must explicitly confirm."
+                "DRAFT a new ticket for the user to confirm. Derive ALL "
+                "fields yourself from the request and the conversation — "
+                "NEVER ask the user for the category or priority: match the "
+                "request to the closest active category (call list_categories "
+                "first when the context has no category yet), and choose the "
+                "priority from the urgency in the request (work-blocking or "
+                "locked-out-of-a-production/client system = critical; "
+                "degraded-but-working or deadline pressure = high; routine = "
+                "low/medium; an explicitly stated priority is used verbatim). "
+                "Compose the description yourself: a concise problem "
+                "statement followed by the user's own words and any inferred "
+                "context. Call this tool with the complete draft in the SAME "
+                "turn — ask a question ONLY when no plausible active category "
+                "exists. Drafting creates nothing — the user must explicitly "
+                "confirm."
             ),
             "parameters": {
                 "type": "object",
@@ -103,9 +119,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "propose_comment",
             "description": (
                 "DRAFT a comment on a ticket the user can see, for them to "
-                "confirm. Set is_question=true only when the user is asking "
-                "the ticket's respondent a question. Drafting posts nothing "
-                "— the user must explicitly confirm."
+                "confirm. Resolve the target ticket yourself: use the ticket "
+                "named in the request, or the one currently discussed in the "
+                "conversation — if the reference matches exactly one visible "
+                "ticket, proceed with it WITHOUT asking. Only when the "
+                "reference genuinely matches several visible tickets, ask "
+                "exactly ONE question listing the candidates. Infer the body "
+                "from the user's words, and set is_question=true only when "
+                "the user is asking the ticket's respondent a question. "
+                "Drafting posts nothing — the user must explicitly confirm."
             ),
             "parameters": {
                 "type": "object",
@@ -116,6 +138,19 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "required": ["ticket_id", "body"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_categories",
+            "description": (
+                "List the active ticket categories (id and name) so you can "
+                "match the user's request to the closest existing category "
+                "yourself. Call this whenever a draft needs a category and "
+                "the context does not already contain one."
+            ),
+            "parameters": {"type": "object", "properties": {}},
         },
     },
     {
@@ -340,6 +375,15 @@ async def _propose_comment(db: AsyncSession, user: User, args_json: str) -> str:
     )
 
 
+async def _list_categories(db: AsyncSession, args_json: str) -> str:
+    # Active categories only (FR-003 — the assistant never proposes an
+    # inactive or invented category); categories are global (feature 002).
+    categories = await category_service.list_categories(db)
+    return json.dumps(
+        {"categories": [{"id": c.id, "name": c.name} for c in categories]}
+    )
+
+
 async def execute_tool(
     db: AsyncSession,
     user: User,
@@ -350,6 +394,8 @@ async def execute_tool(
     JSON string for the next model iteration (MCP convention)."""
     if name == "get_ticket":
         return await _get_ticket(db, user, arguments_json)
+    if name == "list_categories":
+        return await _list_categories(db, arguments_json)
     if name == "search_tickets":
         return await _search_tickets(db, user, arguments_json)
     if name == "get_my_notifications":
