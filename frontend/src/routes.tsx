@@ -18,6 +18,7 @@ import CategoryDetailPage from "./features/categories/CategoryDetailPage";
 import RosterPage from "./features/roster/TeamRosterPage";
 import SkillProfilePage from "./features/skill-profile/SkillProfilePage";
 import NotificationsPage from "./features/notifications/NotificationsPage";
+import AssistantPage from "./features/assistant/AssistantPage";
 
 export const routes: RouteObject[] = [
   {
@@ -141,6 +142,12 @@ export const routes: RouteObject[] = [
             <NotificationsPage />
           </RequireRole>
         ),
+      },
+      {
+        // Feature 013: the assistant is available to every signed-in role
+        // (spec FR-006) — plain auth guard, no role restriction.
+        path: "assistant",
+        element: <AssistantPage />,
       },
       {
         path: "*",

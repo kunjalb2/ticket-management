@@ -54,6 +54,7 @@ class Recorder:
     def __init__(self) -> None:
         self.init_kwargs: dict[str, Any] | None = None
         self.parse_kwargs: dict[str, Any] | None = None
+        self.create_kwargs: dict[str, Any] | None = None
         self.outcome: Any = None
 
     def set_outcome(self, outcome: Any) -> Any:
@@ -66,6 +67,12 @@ class Recorder:
         class _Completions:
             async def parse(self, **kwargs: Any) -> Any:
                 recorder.parse_kwargs = kwargs
+                if isinstance(recorder.outcome, Exception):
+                    raise recorder.outcome
+                return recorder.outcome
+
+            async def create(self, **kwargs: Any) -> Any:
+                recorder.create_kwargs = kwargs
                 if isinstance(recorder.outcome, Exception):
                     raise recorder.outcome
                 return recorder.outcome
@@ -186,3 +193,89 @@ async def test_wrong_payload_type_maps_to_ai_invalid_response(
     scripted(completion_with({"unexpected": "shape"}))
     with pytest.raises(adapter.AiInvalidResponse):
         await adapter.recommend("Bug", "desc", [candidate()])
+
+
+# --- feature 013: assistant_chat (T006) --------------------------------------------
+
+
+def completion_with_create(content: Any = None, tool_calls: Any = None) -> Any:
+    """A stand-in for the SDK create() completion shape."""
+    from types import SimpleNamespace
+
+    message = SimpleNamespace(content=content, tool_calls=tool_calls)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+def tool_call(name: str, arguments: str) -> Any:
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        id="call_1", type="function",
+        function=SimpleNamespace(name=name, arguments=arguments),
+    )
+
+
+@pytest.mark.asyncio
+async def test_assistant_chat_sends_model_messages_and_tools(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(completion_with_create(content="Answer text."))
+    result = await adapter.assistant_chat(
+        [{"role": "user", "content": "hi"}],
+        [{"type": "function", "function": {"name": "get_ticket"}}],
+    )
+    kwargs = recorder.create_kwargs
+    assert kwargs["model"] == "test-model-9"
+    assert kwargs["messages"] == [{"role": "user", "content": "hi"}]
+    assert kwargs["tools"] == [
+        {"type": "function", "function": {"name": "get_ticket"}}
+    ]
+    assert result.content == "Answer text."
+    assert result.tool_calls == []
+
+
+@pytest.mark.asyncio
+async def test_assistant_chat_parses_tool_calls(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(
+        completion_with_create(
+            content=None,
+            tool_calls=[tool_call("get_ticket", '{"ticket_id": 42}')],
+        )
+    )
+    result = await adapter.assistant_chat([{"role": "user", "content": "q"}], [])
+    assert result.content is None
+    assert len(result.tool_calls) == 1
+    assert result.tool_calls[0].call_id == "call_1"
+    assert result.tool_calls[0].name == "get_ticket"
+    assert result.tool_calls[0].arguments == '{"ticket_id": 42}'
+
+
+@pytest.mark.asyncio
+async def test_assistant_chat_empty_tools_not_sent(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(completion_with_create(content="plain"))
+    await adapter.assistant_chat([{"role": "user", "content": "q"}], [])
+    assert "tools" not in recorder.create_kwargs
+
+
+@pytest.mark.asyncio
+async def test_assistant_chat_timeout_raises_typed_error(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(APITimeoutError(__import__("httpx").Request("POST", "http://x")))
+    with pytest.raises(adapter.AiTimeout):
+        await adapter.assistant_chat([{"role": "user", "content": "q"}], [])
+
+
+@pytest.mark.asyncio
+async def test_assistant_chat_api_error_raises_typed_error(
+    recorder: Recorder, scripted
+) -> None:
+    import httpx
+
+    scripted(APIError("boom", request=httpx.Request("POST", "http://x"), body=None))
+    with pytest.raises(adapter.AiUnavailable):
+        await adapter.assistant_chat([{"role": "user", "content": "q"}], [])

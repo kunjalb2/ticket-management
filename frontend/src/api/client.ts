@@ -66,3 +66,12 @@ export async function errorDetail(
       : `Request failed (${response.status})`;
   return detail;
 }
+
+// --- Feature 013: Ticket Assistant (contracts/assistant-api.md) ----------------
+export type AssistantMessage = components["schemas"]["AssistantMessageOut"];
+export type TicketDraftPayload = components["schemas"]["TicketDraftPayload"];
+export type CommentDraftPayload = components["schemas"]["CommentDraftPayload"];
+export type AssistantPendingAction =
+  components["schemas"]["TicketPendingActionResponse"] | components["schemas"]["CommentPendingActionResponse"];
+export type AssistantThread = components["schemas"]["AssistantThreadResponse"];
+export type AssistantTurn = components["schemas"]["AssistantTurnResponse"];
