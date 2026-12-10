@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { api, type Ticket } from "../../api/client";
+import { type Ticket } from "../../api/client";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Pagination } from "../../components/ui/Pagination";
 import { useDecideTicket, useTickets } from "./hooks";
 import { useToast } from "../../components/ui/Toast";
+import { findSupportTeam } from "./supportTeam";
+import { useAuth } from "../../auth/AuthContext";
 import { Search } from "lucide-react";
 
 /**
@@ -16,6 +18,7 @@ import { Search } from "lucide-react";
  * returns when decisions are attempted (research D1).
  */
 export default function ApprovalsQueue() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tickets = useTickets({ status: "pending_approval" });
   const decide = useDecideTicket();
@@ -53,12 +56,9 @@ export default function ApprovalsQueue() {
   const approverConfigured = useQuery({
     queryKey: ["tickets", "approver-configured"],
     queryFn: async () => {
-      const teams = await api.GET("/api/teams");
-      if (teams.error) return false;
-      const support = (teams.data ?? []).find(
-        (t) => t.name.toLowerCase() === "support",
-      );
-      return support !== undefined;
+      // Role-aware discovery — leaders use /api/teams/led since GET /api/teams
+      // is Super Admin-only (supportTeam.ts).
+      return (await findSupportTeam(user?.role)) !== null;
     },
   });
 
