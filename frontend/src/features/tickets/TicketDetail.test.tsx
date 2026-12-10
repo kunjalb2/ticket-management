@@ -38,6 +38,15 @@ const TEAM_MEMBER: UserPublic = {
   is_active: true,
 };
 
+const SUPPORT_LEADER: UserPublic = {
+  id: 5,
+  full_name: "Devendra Patel",
+  email: "devendra@example.com",
+  role: "team_leader",
+  team: { id: 1, name: "Support" },
+  is_active: true,
+};
+
 const TICKET = {
   id: 1,
   category: { id: 2, name: "Bug", needs_approval: false },
@@ -173,5 +182,62 @@ describe("AI history entries", () => {
       await screen.findByText(/manual assignment available/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/timeout/)).toBeInTheDocument();
+  });
+});
+
+describe("assignee dropdown team discovery", () => {
+  const MEMBER_LIST = [
+    { id: 9, full_name: "Sam Osei", role: "team_member" },
+    { id: 2, full_name: "Root Admin", role: "super_admin" },
+  ];
+
+  it("a Support team leader discovers the team via /api/teams/led and never calls the admin-only /api/teams", async () => {
+    const calls: string[] = [];
+    api.GET.mockImplementation(async (path: string) => {
+      calls.push(path);
+      if (path === "/api/tickets/{ticket_id}") return { data: TICKET };
+      if (path === "/api/tickets/{ticket_id}/history")
+        return { data: [CREATED_ENTRY] };
+      if (path === "/api/teams/led") return { data: [{ id: 1, name: "Support" }] };
+      if (path === "/api/teams/{team_id}/members")
+        return { data: MEMBER_LIST };
+      return { data: [] };
+    });
+    renderWithQuery(
+      <TicketDetail ticketId={1} user={SUPPORT_LEADER} onBack={() => {}} />,
+    );
+
+    // Regression: the leader previously hit GET /api/teams → 403 and the
+    // assignee dropdown stayed empty.
+    expect(
+      await screen.findByRole("option", { name: "Sam Osei" }),
+    ).toBeInTheDocument();
+    expect(calls).toContain("/api/teams/led");
+    expect(calls).not.toContain("/api/teams");
+    // Super Admin accounts are never assignable.
+    expect(
+      screen.queryByRole("option", { name: "Root Admin" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a Super Admin still discovers the Support team via /api/teams", async () => {
+    const calls: string[] = [];
+    api.GET.mockImplementation(async (path: string) => {
+      calls.push(path);
+      if (path === "/api/tickets/{ticket_id}") return { data: TICKET };
+      if (path === "/api/tickets/{ticket_id}/history")
+        return { data: [CREATED_ENTRY] };
+      if (path === "/api/teams") return { data: [{ id: 1, name: "Support" }] };
+      if (path === "/api/teams/{team_id}/members")
+        return { data: MEMBER_LIST };
+      return { data: [] };
+    });
+    renderWithQuery(<TicketDetail ticketId={1} user={ADMIN} onBack={() => {}} />);
+
+    expect(
+      await screen.findByRole("option", { name: "Sam Osei" }),
+    ).toBeInTheDocument();
+    expect(calls).toContain("/api/teams");
+    expect(calls).not.toContain("/api/teams/led");
   });
 });

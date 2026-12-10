@@ -19,6 +19,7 @@ import { Modal } from "../../components/ui/Modal";
 import { useToast } from "../../components/ui/Toast";
 import { formatPercent } from "../../lib/format";
 import { CommentThread } from "./CommentThread";
+import { findSupportTeam } from "./supportTeam";
 
 /** Client-side mirror of FR-018 — convenience only; the server re-validates
  * every transition and its refusals are surfaced verbatim. */
@@ -51,15 +52,13 @@ interface SupportMember {
   full_name: string;
 }
 
-function useSupportMembers(enabled: boolean) {
+function useSupportMembers(enabled: boolean, role: UserPublic["role"] | undefined) {
   return useQuery({
     queryKey: ["tickets", "support-members"],
     queryFn: async (): Promise<SupportMember[]> => {
-      const teams = await api.GET("/api/teams");
-      if (teams.error) throw new Error("Failed to load teams");
-      const support = (teams.data ?? []).find(
-        (t) => t.name.toLowerCase() === "support",
-      );
+      // GET /api/teams is Super Admin-only; leaders discover the Support team
+      // through /api/teams/led (see supportTeam.ts).
+      const support = await findSupportTeam(role);
       if (!support) return [];
       const members = await api.GET("/api/teams/{team_id}/members", {
         params: { path: { team_id: support.id } },
@@ -98,7 +97,7 @@ export default function TicketDetail({
     isLeader &&
     user?.team?.name.toLowerCase() === "support";
   const canAssign = isAdmin || isSupportLeader;
-  const members = useSupportMembers(canAssign);
+  const members = useSupportMembers(canAssign, user?.role);
 
   // Status buttons are for the assigned member, a team leader, or a super admin
   const canChangeStatus =
