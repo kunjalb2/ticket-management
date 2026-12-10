@@ -10,9 +10,10 @@ validated instance; anything that does not parse is a failure (FR-004).
 """
 
 import json
+from typing import Any
 
 from openai import AsyncOpenAI, APIError, APITimeoutError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
 from app.schemas.ai_recommendation import (
@@ -99,3 +100,64 @@ async def recommend(
             "Model refused or returned no structured payload"
         )
     return parsed
+
+
+# --- feature 013: assistant tool-calling turn (research D8) -------------------------
+
+
+class AssistantToolCall(BaseModel):
+    """One tool invocation requested by the model (arguments still raw JSON).
+
+    `call_id` is the SDK's tool-call id — it must be echoed back on the
+    follow-up assistant message's `tool_calls` array and on each
+    `role:"tool"` result message (`tool_call_id`), or the API rejects the
+    next completion with a 400 (bug assistant-tool-message-400)."""
+
+    call_id: str
+    name: str
+    arguments: str
+
+
+class AssistantChatResult(BaseModel):
+    """The model's next step in an assistant turn."""
+
+    content: str | None
+    tool_calls: list[AssistantToolCall]
+
+
+async def assistant_chat(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, object]],
+) -> AssistantChatResult:
+    """One tool-calling completion for the Ticket Assistant (feature 013).
+
+    Same seam discipline as `recommend`: the ONLY place the assistant flow
+    touches the SDK; tests stub this function. With no tools requested the
+    `tools` parameter is omitted entirely.
+    """
+    settings = get_settings()
+    client = AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+    )
+    kwargs: dict[str, Any] = {
+        "model": settings.openai_model,
+        "messages": messages,
+    }
+    if tools:
+        kwargs["tools"] = tools
+    try:
+        completion = await client.chat.completions.create(**kwargs)
+    except APITimeoutError as exc:
+        raise AiTimeout("OpenAI call timed out") from exc
+    except APIError as exc:
+        raise AiUnavailable(f"OpenAI API error: {exc}") from exc
+
+    message = completion.choices[0].message
+    calls = [
+        AssistantToolCall(
+            call_id=tc.id, name=tc.function.name, arguments=tc.function.arguments
+        )
+        for tc in (message.tool_calls or [])
+    ]
+    return AssistantChatResult(content=message.content, tool_calls=calls)

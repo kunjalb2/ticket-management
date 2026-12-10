@@ -27,6 +27,7 @@ export default function App() {
   const navItems: NavItem[] = [
     { path: "/dashboard", label: "Dashboard" },
     { path: "/tickets", label: "Tickets" },
+    { path: "/assistant", label: "Assistant" },
     ...(isAdmin || isLeader
       ? [{ path: "/approvals", label: "Approvals" }]
       : []),

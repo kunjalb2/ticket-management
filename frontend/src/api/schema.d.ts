@@ -55,6 +55,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Thread */
+        get: operations["get_thread_api_assistant_messages_get"];
+        put?: never;
+        /** Send Message */
+        post: operations["send_message_api_assistant_messages_post"];
+        /** New Conversation */
+        delete: operations["new_conversation_api_assistant_messages_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -748,6 +767,39 @@ export interface components {
             /** Assignee Id */
             assignee_id: number;
         };
+        /** AssistantMessageCreate */
+        AssistantMessageCreate: {
+            /** Content */
+            content: string;
+        };
+        /** AssistantMessageOut */
+        AssistantMessageOut: {
+            /** Id */
+            id: number;
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AssistantThreadResponse */
+        AssistantThreadResponse: {
+            /** Messages */
+            messages: components["schemas"]["AssistantMessageOut"][];
+            /** Pending Action */
+            pending_action?: (components["schemas"]["TicketPendingActionResponse"] | components["schemas"]["CommentPendingActionResponse"]) | null;
+        };
+        /** AssistantTurnResponse */
+        AssistantTurnResponse: {
+            user_message: components["schemas"]["AssistantMessageOut"];
+            assistant_message: components["schemas"]["AssistantMessageOut"];
+            /** Pending Action */
+            pending_action?: (components["schemas"]["TicketPendingActionResponse"] | components["schemas"]["CommentPendingActionResponse"]) | null;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Name */
@@ -801,6 +853,21 @@ export interface components {
              */
             is_question: boolean;
         };
+        /**
+         * CommentDraftPayload
+         * @description Draft for a pending ticket comment — same rules as CommentCreate.
+         */
+        CommentDraftPayload: {
+            /** Ticket Id */
+            ticket_id: number;
+            /** Body */
+            body: string;
+            /**
+             * Is Question
+             * @default false
+             */
+            is_question: boolean;
+        };
         /** CommentOut */
         CommentOut: {
             /** Id */
@@ -815,6 +882,15 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** CommentPendingActionResponse */
+        CommentPendingActionResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add_comment";
+            payload: components["schemas"]["CommentDraftPayload"];
         };
         /**
          * CommentedDetail
@@ -1199,6 +1275,19 @@ export interface components {
             description: string;
             priority: components["schemas"]["TicketPriority"];
         };
+        /**
+         * TicketDraftPayload
+         * @description Draft for a pending ticket creation — same fields/rules as
+         *     TicketCreate (tickets carry description + category + priority; there is
+         *     no separate title field in this domain).
+         */
+        TicketDraftPayload: {
+            /** Description */
+            description: string;
+            /** Category Id */
+            category_id: number;
+            priority: components["schemas"]["TicketPriority"];
+        };
         /** TicketHistoryOut */
         TicketHistoryOut: {
             /** Id */
@@ -1247,6 +1336,15 @@ export interface components {
              * @default false
              */
             awaiting_response: boolean;
+        };
+        /** TicketPendingActionResponse */
+        TicketPendingActionResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "create_ticket";
+            payload: components["schemas"]["TicketDraftPayload"];
         };
         /**
          * TicketPriority
@@ -1428,6 +1526,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserPublic"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_thread_api_assistant_messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_message_api_assistant_messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTurnResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_conversation_api_assistant_messages_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

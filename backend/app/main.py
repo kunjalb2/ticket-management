@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.core.config import get_settings
 
 from app.api import (
+    assistant,
     auth,
     notifications,
     categories,
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
     get_settings()
     app = FastAPI(title="Ticket Management API")
     app.include_router(auth.router)
+    app.include_router(assistant.router)
     app.include_router(health.router)
     app.include_router(categories.router)
     app.include_router(teams.router)

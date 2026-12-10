@@ -1,5 +1,6 @@
 """Import all models so Base.metadata is fully populated for Alembic/tests."""
 
+from app.models.assistant import AssistantMessage, AssistantPendingAction
 from app.models.auth_models import LoginAttempt, Session
 from app.models.category import Category
 from app.models.notification import Notification
@@ -25,4 +26,6 @@ __all__ = [
     "Notification",
     "Session",
     "LoginAttempt",
+    "AssistantMessage",
+    "AssistantPendingAction",
 ]
