@@ -57,3 +57,19 @@ export function useNewAssistantConversation() {
     },
   });
 }
+
+/**
+ * Active categories, shared with the categories feature's query namespace.
+ * Display-only: the pending-action card uses it to show a draft's category
+ * NAME (the stored payload keeps the category_id the API holds).
+ */
+export function useActiveCategories() {
+  return useQuery({
+    queryKey: ["categories", { includeInactive: false }],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/categories", {});
+      if (error) throw new Error("Failed to load categories");
+      return data ?? [];
+    },
+  });
+}

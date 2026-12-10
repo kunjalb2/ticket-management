@@ -206,6 +206,72 @@ async def test_tool_definitions_declare_all_read_tools() -> None:
     assert {"get_ticket", "search_tickets", "get_my_notifications"} <= names
 
 
+# --- feature 014 T003: list_categories ------------------------------------------------
+
+
+async def test_list_categories_returns_active_only(db, ticket_env) -> None:
+    from app.models.category import Category
+
+    inactive = Category(name="Legacy Process", is_active=False)
+    db.add(inactive)
+    await db.flush()
+
+    raw = await assistant_tools.execute_tool(
+        db, ticket_env.requester, "list_categories", "{}"
+    )
+    data = parse(raw)
+
+    names = [c["name"] for c in data["categories"]]
+    assert "Legacy Process" not in names  # inactive never exposed (FR-003)
+    assert {"Access Request", "Infra Issue"} <= set(names)
+    for entry in data["categories"]:
+        assert set(entry) == {"id", "name"}
+
+
+async def test_list_categories_scoped_to_caller_visibility_is_global_marker(
+    db, ticket_env
+) -> None:
+    # Categories are global (feature 002) — any user sees the same active set.
+    raw = await assistant_tools.execute_tool(
+        db, ticket_env.member_a, "list_categories", "{}"
+    )
+    data = parse(raw)
+    assert {"Access Request", "Infra Issue"} <= {
+        c["name"] for c in data["categories"]
+    }
+
+
+async def test_tool_definitions_declare_list_categories() -> None:
+    names = {d["function"]["name"] for d in assistant_tools.TOOL_DEFINITIONS}
+    assert "list_categories" in names
+
+
+# --- feature 014 T002/T005: smart-drafting guidance (the filed bug's root
+# cause is the instruction layer — assert it deterministically) ------------------------
+
+
+def test_propose_ticket_guides_inference_not_interrogation() -> None:
+    tool = next(
+        d
+        for d in assistant_tools.TOOL_DEFINITIONS
+        if d["function"]["name"] == "propose_ticket"
+    )
+    description = tool["function"]["description"]
+    # The feature-013 wording is the filed bug's root cause — it must be gone.
+    assert "ask the user first" not in description
+    assert "list_categories" in description
+    lowered = description.lower()
+    assert "never ask" in lowered or "do not ask" in lowered
+
+
+def test_system_prompt_declares_priority_inference_rules() -> None:
+    prompt = assistant_service._SYSTEM_PROMPT
+    assert "critical" in prompt.lower()
+    assert "never ask" in prompt.lower() or "do not ask" in prompt.lower()
+    # Explicit user values must win over inference (FR-005).
+    assert "explicit" in prompt.lower()
+
+
 # --- T025: propose_comment ------------------------------------------------------------
 
 

@@ -418,3 +418,82 @@ async def test_draft_tool_creates_pending_not_a_ticket(db, monkeypatch) -> None:
     pending = await assistant_service.get_pending_action(db, user)
     assert pending is not None
     assert pending.status == assistant_service.AssistantActionStatus.pending
+
+
+# --- feature 014 T007: deterministic cancellation (research D4) -----------------------
+
+
+_CANCELLATIONS = ["cancel", "no", "don't", "discard", "never mind", "forget it"]
+
+
+@pytest.mark.parametrize("word", _CANCELLATIONS)
+async def test_cancellation_voids_pending_without_model_call(
+    db, monkeypatch, word
+) -> None:
+    """One-click Cancel (and typed equivalents) must void the pending draft
+    deterministically — the model is never invoked and the reply is honest."""
+    user = await make_user(
+        db, email=f"cancel.{word.replace(' ', '').replace(chr(39), '')}@example.com"
+    )
+    _enable(monkeypatch)
+    await _draft_ticket(db, monkeypatch, user)
+    calls = _patch_chat(monkeypatch, replies=["should never be used"])
+
+    turn = await assistant_service.send_message(db, user, word)
+
+    assert turn.pending_action is None
+    assert await assistant_service.get_pending_action(db, user) is None
+    assert calls == []  # deterministic path — zero model invocations
+    lowered = turn.assistant_message.content.lower()
+    assert "drop" in lowered or "cancel" in lowered
+
+
+async def test_cancel_sentence_with_more_words_is_not_cancellation(
+    db, monkeypatch
+) -> None:
+    """Exact-match, fail-safe: anything beyond the bare words is NOT a
+    deterministic cancellation — it voids the pending action (existing
+    rule) and runs a normal model turn."""
+    user = await make_user(db, email="cancel.edge@example.com")
+    _enable(monkeypatch)
+    await _draft_ticket(db, monkeypatch, user)
+    _script_turn(monkeypatch, [{"reply": "Got it — let me know what you need."}])
+
+    turn = await assistant_service.send_message(
+        db, user, "cancel that idea, actually proceed"
+    )
+
+    assert await assistant_service.get_pending_action(db, user) is None
+    assert turn.assistant_message.content == "Got it — let me know what you need."
+
+
+async def test_affirmative_still_takes_priority_over_cancellation(
+    db, monkeypatch
+) -> None:
+    """'confirm' is affirmative; even though 'no' is a cancellation, the
+    confirmed execution path is untouched (FR-011 regression)."""
+    user = await make_user(db, email="cancel.prio@example.com")
+    _enable(monkeypatch)
+    await _draft_ticket(db, monkeypatch, user)
+
+    turn = await assistant_service.send_message(db, user, "confirm")
+
+    assert "created" in turn.assistant_message.content.lower()
+    assert await assistant_service.get_pending_action(db, user) is None
+
+
+def test_propose_comment_guides_context_resolution() -> None:
+    tool = next(
+        d
+        for d in assistant_tools.TOOL_DEFINITIONS
+        if d["function"]["name"] == "propose_comment"
+    )
+    lowered = tool["function"]["description"].lower()
+    assert "conversation" in lowered  # resolve target from context
+    assert "one" in lowered and "question" in lowered  # single disambiguation
+
+
+def test_system_prompt_declares_context_resolution_rules() -> None:
+    prompt = assistant_service._SYSTEM_PROMPT.lower()
+    assert "that ticket" in prompt or "vague" in prompt
+    assert "one question" in prompt

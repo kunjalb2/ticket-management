@@ -170,3 +170,161 @@ describe("AssistantPage (feature 013, T028)", () => {
     expect(api.DELETE).toHaveBeenCalled();
   });
 });
+
+describe("AssistantPage (feature 014, T013)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockThread([]);
+    vi.mocked(api.GET).mockImplementation(async (path: never) => {
+      // Categories lookup for the pending-action card display.
+      if (String(path).includes("/api/categories")) {
+        return {
+          data: [{ id: 7, name: "IT Support", needs_approval: false, is_active: true }],
+          error: undefined,
+        } as never;
+      }
+      return { data: { messages: [], pending_action: null }, error: undefined } as never;
+    });
+  });
+
+  it("shows an example-prompt empty state whose chips send the prompt", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: { messages: [], pending_action: null },
+      error: undefined,
+    } as never);
+    vi.mocked(api.POST).mockResolvedValue({
+      data: {
+        user_message: { id: 1, role: "user", content: "Show my open tickets", created_at: "2026-12-10T00:00:00Z" },
+        assistant_message: { id: 2, role: "assistant", content: "ok", created_at: "2026-12-10T00:00:01Z" },
+        pending_action: null,
+      },
+      error: undefined,
+    } as never);
+    renderPage();
+    const chip = await screen.findByRole("button", { name: /show my open tickets/i });
+    await userEvent.click(chip);
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith(
+        "/api/assistant/messages",
+        expect.objectContaining({ body: { content: "Show my open tickets" } }),
+      ),
+    );
+  });
+
+  it("renders message timestamps", async () => {
+    mockThread([
+      { id: 1, role: "user", content: "hello", created_at: "2026-12-10T08:30:00Z" },
+      { id: 2, role: "assistant", content: "Hi!", created_at: "2026-12-10T08:30:05Z" },
+    ]);
+    renderPage();
+    await screen.findByText("hello");
+    const times = document.querySelectorAll("time");
+    expect(times.length).toBeGreaterThanOrEqual(2);
+    expect(times[0].getAttribute("datetime")).toBe("2026-12-10T08:30:00Z");
+  });
+
+  it("working indicator is polite live region (FR-007)", async () => {
+    let resolveSend: (v: unknown) => void = () => undefined;
+    vi.mocked(api.POST).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+    renderPage();
+    const input = await screen.findByPlaceholderText(/ask/i);
+    await userEvent.type(input, "hi{enter}");
+    const indicator = await screen.findByText(/thinking/i);
+    expect(indicator.closest("[aria-live='polite']")).not.toBeNull();
+    resolveSend({
+      data: {
+        user_message: { id: 1, role: "user", content: "hi", created_at: "2026-12-10T00:00:00Z" },
+        assistant_message: { id: 2, role: "assistant", content: "ok", created_at: "2026-12-10T00:00:01Z" },
+        pending_action: null,
+      },
+    });
+    await waitFor(() => expect(screen.queryByText(/thinking/i)).not.toBeInTheDocument());
+  });
+
+  it("auto-scrolls the thread to the newest message", async () => {
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    mockThread([
+      { id: 1, role: "user", content: "hello", created_at: "2026-12-10T00:00:00Z" },
+      { id: 2, role: "assistant", content: "Hi!", created_at: "2026-12-10T00:00:01Z" },
+    ]);
+    renderPage();
+    await screen.findByText("Hi!");
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+  });
+
+  it("card Confirm sends the deterministic 'confirm' message (FR-017)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({
+      data: {
+        user_message: { id: 1, role: "user", content: "confirm", created_at: "2026-12-10T00:00:00Z" },
+        assistant_message: { id: 2, role: "assistant", content: "Done.", created_at: "2026-12-10T00:00:01Z" },
+        pending_action: null,
+      },
+      error: undefined,
+    } as never);
+    const thread = {
+      messages: [] as unknown[],
+      pending_action: {
+        kind: "create_ticket",
+        payload: { description: "VPN login broken", category_id: 7, priority: "critical" },
+      },
+    };
+    vi.mocked(api.GET).mockImplementation(async (path: never) => {
+      if (String(path).includes("/api/categories")) {
+        return {
+          data: [{ id: 7, name: "IT Support", needs_approval: false, is_active: true }],
+          error: undefined,
+        } as never;
+      }
+      return { data: thread, error: undefined } as never;
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /confirm/i }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith(
+        "/api/assistant/messages",
+        expect.objectContaining({ body: { content: "confirm" } }),
+      ),
+    );
+  });
+
+  it("card Cancel sends the deterministic 'cancel' message (FR-017)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({
+      data: {
+        user_message: { id: 1, role: "user", content: "cancel", created_at: "2026-12-10T00:00:00Z" },
+        assistant_message: { id: 2, role: "assistant", content: "Dropped.", created_at: "2026-12-10T00:00:01Z" },
+        pending_action: null,
+      },
+      error: undefined,
+    } as never);
+    const thread = {
+      messages: [] as unknown[],
+      pending_action: {
+        kind: "create_ticket",
+        payload: { description: "VPN login broken", category_id: 7, priority: "critical" },
+      },
+    };
+    vi.mocked(api.GET).mockImplementation(async (path: never) => {
+      if (String(path).includes("/api/categories")) {
+        return {
+          data: [{ id: 7, name: "IT Support", needs_approval: false, is_active: true }],
+          error: undefined,
+        } as never;
+      }
+      return { data: thread, error: undefined } as never;
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /cancel/i }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith(
+        "/api/assistant/messages",
+        expect.objectContaining({ body: { content: "cancel" } }),
+      ),
+    );
+  });
+});
