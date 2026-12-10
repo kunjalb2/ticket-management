@@ -1,0 +1,14 @@
+node_modules/
+frontend/dist/
+backend/.venv/
+backend/**/__pycache__/
+*.pyc
+.git/
+.env
+.env.\*
+backend/.env
+frontend/.env
+*.log
+coverage/
+specs/
+.claude/
