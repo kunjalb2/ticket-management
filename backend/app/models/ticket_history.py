@@ -36,6 +36,9 @@ class HistoryEventType(str, enum.Enum):
     # Feature 004 — AI events have no human actor (data-model.md).
     ai_assigned = "ai_assigned"
     ai_fallback = "ai_fallback"
+    # Feature 016 — governed priority escalation (D8); the human leader is
+    # the actor. Value order matches migration 0010's ENUM list exactly.
+    priority_changed = "priority_changed"
 
 
 class TicketHistory(Base):
