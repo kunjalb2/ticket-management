@@ -126,9 +126,9 @@ Web app (this repo): `backend/app/` (api, services, schemas, models), `backend/a
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T028 Run all quality gates: `backend/.venv/Scripts/python -m pytest` (only known pre-existing failures per CLAUDE.md), `backend/.venv/Scripts/python -m mypy app` clean, `cd frontend && npm run test` green, `npx tsc --noEmit` clean, `alembic upgrade head` + `downgrade -1` round-trip clean.
-- [ ] T029 [P] Document feature 016 in `CLAUDE.md` (Architecture section: escalation risk flags paragraph in the established per-feature style) and verify `specs/016-escalation-risk-flags/quickstart.md` steps still match the shipped behavior.
-- [ ] T030 Run the full manual walk in `specs/016-escalation-risk-flags/quickstart.md` (seeded scenario steps 1–8) and check off its expected-outcomes checklist.
+- [X] T028 Run all quality gates: `backend/.venv/Scripts/python -m pytest` (only known pre-existing failures per CLAUDE.md), `backend/.venv/Scripts/python -m mypy app` clean, `cd frontend && npm run test` green, `npx tsc --noEmit` clean, `alembic upgrade head` + `downgrade -1` round-trip clean.
+- [X] T029 [P] Document feature 016 in `CLAUDE.md` (Architecture section: escalation risk flags paragraph in the established per-feature style) and verify `specs/016-escalation-risk-flags/quickstart.md` steps still match the shipped behavior.
+- [X] T030 Run the full manual walk in `specs/016-escalation-risk-flags/quickstart.md` (seeded scenario steps 1–8) and check off its expected-outcomes checklist.
 
 ---
 

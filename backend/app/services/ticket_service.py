@@ -589,7 +589,7 @@ async def change_priority(
     if ladder.index(suggested) != ladder.index(previous) + 1:
         # Downgrades and skips are never legal echoes (no downgrade/skip).
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 "The suggested priority must be exactly one step above the "
                 "ticket's current priority"

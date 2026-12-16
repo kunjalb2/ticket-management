@@ -299,6 +299,27 @@ async def test_escalate_happy_path_full_audit(
     assert record.final_priority == TicketPriority.high
     assert record.acted_by == ticket_env.leader.id
 
+    # Regression (quickstart walk): the ticket-history endpoint must
+    # serialize the priority_changed detail — the detail union gained a
+    # PriorityChangeDetail member for exactly this shape.
+    res = await client.get(f"/api/tickets/{ticket.id}/history")
+    assert res.status_code == 200, res.text
+    api_events = [
+        e for e in res.json() if e["event_type"] == "priority_changed"
+    ]
+    assert len(api_events) == 1
+    assert api_events[0]["detail"] == {
+        "previous_priority": "medium",
+        "new_priority": "high",
+        "recommendation": {
+            "risk_reason": "staleness",
+            "suggested_priority": "high",
+            "evaluation_layer": "ai_enriched",
+            "model": "gpt-4.1-mini",
+            "rationale": "Stale beyond tolerance",
+        },
+    }
+
 
 async def test_escalate_rejects_non_ladder_steps_422(
     client, db, ticket_env

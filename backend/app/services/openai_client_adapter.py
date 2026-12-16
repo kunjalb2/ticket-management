@@ -189,6 +189,14 @@ class EscalationEnrichmentDraft(BaseModel):
     rationale: str | None = Field(default=None, max_length=500)
 
 
+class EscalationEnrichmentList(BaseModel):
+    """Container for the batched structured output — the installed OpenAI
+    SDK's `chat.completions.parse` does not accept a bare `list[Model]` as
+    `response_format`, so the model returns `{"enrichments": [...]}`."""
+
+    enrichments: list[EscalationEnrichmentDraft]
+
+
 _ESCALATION_SYSTEM_PROMPT = (
     "You explain escalation-risk flags for support tickets. For each "
     "candidate ticket in the provided data, write a plain-language "
@@ -196,7 +204,8 @@ _ESCALATION_SYSTEM_PROMPT = (
     "and, when a priority escalation is suggested, a brief rationale "
     "explaining why raising the priority is warranted (at most 500 "
     "characters). Judge only on the ticket data shown. Answer strictly in "
-    "the provided structured format, one entry per candidate ticket_id."
+    "the provided structured format — one enrichment entry per candidate "
+    "ticket_id inside the enrichments list."
 )
 
 
@@ -233,7 +242,7 @@ async def escalation_enrich(
                     ),
                 },
             ],
-            response_format=list[EscalationEnrichmentDraft],
+            response_format=EscalationEnrichmentList,
         )
     except APITimeoutError as exc:
         raise AiTimeout("OpenAI call timed out") from exc
@@ -243,14 +252,11 @@ async def escalation_enrich(
         raise AiInvalidResponse("Model output failed schema validation") from exc
 
     parsed = completion.choices[0].message.parsed
-    if (
-        not isinstance(parsed, list)
-        or not all(isinstance(d, EscalationEnrichmentDraft) for d in parsed)
-    ):
+    if not isinstance(parsed, EscalationEnrichmentList):
         raise AiInvalidResponse(
             "Model refused or returned no structured payload"
         )
-    return parsed
+    return parsed.enrichments
 
 
 # --- feature 013: assistant tool-calling turn (research D8) -------------------------

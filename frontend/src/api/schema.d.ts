@@ -1137,6 +1137,29 @@ export interface components {
             evaluation: components["schemas"]["EvaluationStatus"];
         };
         /**
+         * EscalationRecommendationDetail
+         * @description The echoed recommendation inside a `priority_changed` detail
+         *     (feature 016, research D8/D10) — recorded exactly as the human
+         *     confirmed it (validated echo).
+         */
+        EscalationRecommendationDetail: {
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+            suggested_priority: components["schemas"]["TicketPriority"];
+            /**
+             * Evaluation Layer
+             * @enum {string}
+             */
+            evaluation_layer: "ai_enriched" | "rule_based";
+            /** Model */
+            model?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /**
          * EscalationSummaryOut
          * @description Scoped escalation-activity counts (US4, FR-015) — active flags plus
          *     applied/dismissed records joined to the caller's scoped ticket set.
@@ -1304,6 +1327,16 @@ export interface components {
              * @default 0
              */
             critical: number;
+        };
+        /**
+         * PriorityChangeDetail
+         * @description Typed payload for `priority_changed` history rows (feature 016,
+         *     research D8) — the governed escalation's full audit detail.
+         */
+        PriorityChangeDetail: {
+            previous_priority: components["schemas"]["TicketPriority"];
+            new_priority: components["schemas"]["TicketPriority"];
+            recommendation?: components["schemas"]["EscalationRecommendationDetail"] | null;
         };
         /**
          * RankedMember
@@ -1538,7 +1571,7 @@ export interface components {
             /** Reason */
             reason: string | null;
             /** Detail */
-            detail?: components["schemas"]["AiRecommendationDetail"] | components["schemas"]["AiFallbackDetail"] | components["schemas"]["CommentedDetail"] | components["schemas"]["StatusChangeDetail"] | null;
+            detail?: components["schemas"]["AiRecommendationDetail"] | components["schemas"]["AiFallbackDetail"] | components["schemas"]["CommentedDetail"] | components["schemas"]["StatusChangeDetail"] | components["schemas"]["PriorityChangeDetail"] | null;
             /**
              * Created At
              * Format: date-time
