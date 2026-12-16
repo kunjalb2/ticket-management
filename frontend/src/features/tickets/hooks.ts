@@ -5,6 +5,7 @@ import {
   errorDetail,
   type TicketPriority,
   type TicketStatus,
+  type TriageSuggestionContext,
 } from "../../api/client";
 
 /** Shared query namespace — every ticket mutation invalidates it all. */
@@ -85,6 +86,9 @@ export function useCreateTicket() {
       category_id: number;
       description: string;
       priority: TicketPriority;
+      /** Feature 015: echo of the shown suggestion, present ONLY when a
+       * suggestion strip was displayed for this form session (research D5). */
+      triage_suggestion?: TriageSuggestionContext | null;
     }) => {
       const { data, error, response } = await api.POST("/api/tickets", { body });
       if (error) throw new Error(await errorDetail(response, error));

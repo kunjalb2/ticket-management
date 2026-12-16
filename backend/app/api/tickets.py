@@ -27,6 +27,7 @@ from app.schemas.comment import CommentCreate, CommentOut
 from app.services import ai_assignment_service
 from app.services import comment_service
 from app.services import ticket_service
+from app.services import triage_service
 
 router = APIRouter(prefix="/api/tickets", tags=["tickets"])
 
@@ -62,6 +63,12 @@ async def create_ticket(
     ticket = await ticket_service.create_ticket(db, data, current_user)
     if ticket.status is TicketStatus.open:
         _enqueue_ai_assignment(background_tasks, ticket.id)
+    # Feature 015 (FR-009/FR-011): when a suggestion strip was displayed for
+    # this form session, record the immutable outcome row AFTER the ticket
+    # has committed — best-effort, its own transaction; a failure never
+    # affects the 201 (research D5).
+    if data.triage_suggestion is not None:
+        await triage_service.record_outcome(db, ticket, data.triage_suggestion)
     return _ticket_response(ticket)
 
 

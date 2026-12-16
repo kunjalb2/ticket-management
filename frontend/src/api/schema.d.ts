@@ -416,6 +416,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets/triage-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Triage Suggestion
+         * @description Explicit user action only (FR-001) — any signed-in user who can
+         *     create tickets may ask (US1). Suggest-only: zero server-side writes
+         *     (FR-004).
+         */
+        post: operations["request_triage_suggestion_api_tickets_triage_suggestion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/triage-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Triage Insights
+         * @description Team Leaders / Super Admins only (FR-010, US4-3 — members get 403);
+         *     scope follows the shared ticket visibility rules (research D8).
+         */
+        get: operations["get_triage_insights_api_tickets_triage_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tickets": {
         parameters: {
             query?: never;
@@ -1274,6 +1317,7 @@ export interface components {
             /** Description */
             description: string;
             priority: components["schemas"]["TicketPriority"];
+            triage_suggestion?: components["schemas"]["TriageSuggestionContext"] | null;
         };
         /**
          * TicketDraftPayload
@@ -1356,6 +1400,102 @@ export interface components {
          * @enum {string}
          */
         TicketStatus: "open" | "pending_approval" | "in_progress" | "on_hold" | "done" | "rejected";
+        /**
+         * TriageCategoryOverride
+         * @description One suggested→final category override pair (contracts §3) — the
+         *     taxonomy-gap signal (SC-005). `from_category_name` is the snapshot from
+         *     the outcome row (stable across renames); `to_category_name` is live.
+         */
+        TriageCategoryOverride: {
+            /** From Category Id */
+            from_category_id: number;
+            /** From Category Name */
+            from_category_name: string | null;
+            /** To Category Id */
+            to_category_id: number;
+            /** To Category Name */
+            to_category_name: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * TriageCategoryRef
+         * @description A category resolved server-side against ACTIVE categories — the
+         *     strip never renders an invented name (FR-003).
+         */
+        TriageCategoryRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TriageInsights
+         * @description Leader-scoped suggestion accuracy (contracts §3, research D8) —
+         *     derived entirely from the immutable outcome rows.
+         */
+        TriageInsights: {
+            /** Total */
+            total: number;
+            /** Applied */
+            applied: number;
+            /** Overridden */
+            overridden: number;
+            /** Unused */
+            unused: number;
+            /** Category Overrides */
+            category_overrides: components["schemas"]["TriageCategoryOverride"][];
+        };
+        /**
+         * TriageSuggestionContext
+         * @description Client-echoed audit context on `POST /api/tickets` (contracts
+         *     §2, research D5) — present only when a suggestion strip was displayed
+         *     for that form session. Same trust model as feature-009's
+         *     `source: "board"`; final values are read from the created ticket.
+         */
+        TriageSuggestionContext: {
+            /** Applied */
+            applied: boolean;
+            /** Category Id */
+            category_id?: number | null;
+            /** Category Name */
+            category_name?: string | null;
+            priority?: components["schemas"]["TicketPriority"] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /**
+         * TriageSuggestionRequest
+         * @description Body of `POST /api/tickets/triage-suggestion` — the description is
+         *     the system's sole free-text field (research D1).
+         */
+        TriageSuggestionRequest: {
+            /** Description */
+            description: string;
+        };
+        /**
+         * TriageSuggestionResult
+         * @description Typed outcome of one suggestion request (contracts/triage-api.md §1)
+         *     — always 200; AI failures carry `status="no_suggestion"` + a
+         *     machine-readable reason instead of an HTTP error (FR-007).
+         */
+        TriageSuggestionResult: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "suggestion" | "no_suggestion";
+            category?: components["schemas"]["TriageCategoryRef"] | null;
+            priority?: components["schemas"]["TicketPriority"] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+            /** Reason */
+            reason?: ("misconfigured" | "unavailable" | "timeout" | "invalid_response" | "no_matching_category" | "insufficient_input") | null;
+        };
         /** UnreadCountOut */
         UnreadCountOut: {
             /** Unread Count */
@@ -2527,6 +2667,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_triage_suggestion_api_tickets_triage_suggestion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriageSuggestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriageSuggestionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_triage_insights_api_tickets_triage_insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriageInsights"];
                 };
             };
             /** @description Validation Error */

@@ -36,6 +36,18 @@ export type Dashboard = components["schemas"]["Dashboard"];
 export type TicketStatus = components["schemas"]["TicketStatus"];
 export type TicketPriority = components["schemas"]["TicketPriority"];
 export type HistoryEventType = components["schemas"]["HistoryEventType"];
+// Feature 015 — AI triage suggestions (types from the generated schema).
+export type TriageSuggestionResult =
+  components["schemas"]["TriageSuggestionResult"];
+export type TriageCategoryRef = components["schemas"]["TriageCategoryRef"];
+export type TriageNoSuggestionReason = NonNullable<
+  TriageSuggestionResult["reason"]
+>;
+export type TriageSuggestionContext =
+  components["schemas"]["TriageSuggestionContext"];
+export type TriageInsights = components["schemas"]["TriageInsights"];
+export type TriageCategoryOverride =
+  components["schemas"]["TriageCategoryOverride"];
 
 export type Role = UserPublic["role"];
 export type ProficiencyLevel = "Beginner" | "Intermediate" | "Expert";

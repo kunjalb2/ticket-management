@@ -75,3 +75,11 @@ class Ticket(TimestampMixin, Base):
     assignee = relationship(
         "User", foreign_keys=[assigned_to], lazy="selectin"
     )
+    # Feature 015: at most one immutable triage-suggestion audit row per
+    # ticket (unique FK); selectin keeps it a single batched extra query.
+    triage_outcome = relationship(
+        "TriageSuggestionOutcome",
+        back_populates="ticket",
+        lazy="selectin",
+        uselist=False,
+    )

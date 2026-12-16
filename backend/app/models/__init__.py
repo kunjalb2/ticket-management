@@ -10,6 +10,7 @@ from app.models.team_leader import TeamLeader
 from app.models.ticket import Ticket
 from app.models.ticket_comment import TicketComment
 from app.models.ticket_history import TicketHistory
+from app.models.triage_suggestion_outcome import TriageSuggestionOutcome
 from app.models.user import User
 from app.models.user_history import UserHistory
 
@@ -24,6 +25,7 @@ __all__ = [
     "TicketHistory",
     "TicketComment",
     "Notification",
+    "TriageSuggestionOutcome",
     "Session",
     "LoginAttempt",
     "AssistantMessage",

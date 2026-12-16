@@ -15,6 +15,7 @@ from app.api import (
     skill_profiles,
     teams,
     tickets,
+    triage,
     users,
 )
 
@@ -32,6 +33,10 @@ def create_app() -> FastAPI:
     app.include_router(users.router)
     app.include_router(members.router)
     app.include_router(skill_profiles.router)
+    # Feature 015: the triage router MUST precede the tickets router — its
+    # GET /api/tickets/triage-insights would otherwise be swallowed by the
+    # parametrized GET /api/tickets/{ticket_id} route (422 on int parse).
+    app.include_router(triage.router)
     app.include_router(tickets.router)
     app.include_router(notifications.router)
     app.include_router(dashboard.router)
