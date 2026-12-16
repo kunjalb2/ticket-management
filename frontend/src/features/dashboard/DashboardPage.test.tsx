@@ -55,13 +55,35 @@ const SUPER_ADMIN = {
   support_member: null,
 };
 
-beforeEach(() => {
-  vi.resetAllMocks();
-});
+// Feature 016: the dashboard page also fetches escalation flags (leader/
+  // admin) — route the mock by path so the flags query gets a typed payload.
+  const EMPTY_FLAGS = {
+    flags: [],
+    summary: { active: 0, applied: 0, dismissed: 0 },
+    evaluation: { layer: "ai_enriched" },
+  };
+  function mockDashboard(payload: unknown) {
+    api.GET.mockImplementation(async (path: string) => {
+      if (path !== "/api/dashboard") return { data: EMPTY_FLAGS };
+      // Error-style payloads ({ error, response }) pass through verbatim.
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        "error" in payload
+      ) {
+        return payload as { error: unknown };
+      }
+      return { data: payload };
+    });
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
 
 describe("DashboardPage — super_admin section", () => {
   it("renders per-status tiles and the total", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("open: 8")).toBeInTheDocument();
     expect(screen.getByText("pending approval: 3")).toBeInTheDocument();
@@ -73,13 +95,13 @@ describe("DashboardPage — super_admin section", () => {
   });
 
   it("renders the pending-approvals figure", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("Pending approvals: 3")).toBeInTheDocument();
   });
 
   it("renders one team-stats row per team, including a zero-ticket team", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     const support = await screen.findByRole("row", { name: /Support/ });
     expect(support).toHaveTextContent("42");
@@ -88,7 +110,7 @@ describe("DashboardPage — super_admin section", () => {
   });
 
   it("renders member workload rows, including a null avg completion", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     const sam = await screen.findByRole("row", { name: /Sam Osei/ });
     expect(sam).toHaveTextContent("4");
@@ -121,7 +143,7 @@ describe("DashboardPage — super_admin section", () => {
         ],
       },
     };
-    api.GET.mockResolvedValue({ data: fractionalPayload });
+    mockDashboard(fractionalPayload);
     renderWithQuery(<DashboardPage />);
     const frac = await screen.findByRole("row", { name: /Fractional User/ });
     expect(frac).toHaveTextContent("1.57");
@@ -133,8 +155,7 @@ describe("DashboardPage — super_admin section", () => {
   });
 
   it("renders explicit zero states for an empty org (SC-006)", async () => {
-    api.GET.mockResolvedValue({
-      data: {
+    mockDashboard({
         super_admin: {
           status_counts: {
             open: 0,
@@ -152,7 +173,6 @@ describe("DashboardPage — super_admin section", () => {
         team_leader: null,
         team_member: null,
         support_member: null,
-      },
     });
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("total: 0")).toBeInTheDocument();
@@ -162,7 +182,7 @@ describe("DashboardPage — super_admin section", () => {
   });
 
   it("renders an error state when the dashboard fails to load", async () => {
-    api.GET.mockResolvedValue({
+    mockDashboard({
       error: { detail: "Not authenticated" },
       response: { status: 401 },
     });
@@ -234,7 +254,7 @@ const TEAM_LEADER = {
 
 describe("DashboardPage — team_leader section", () => {
   it("renders the team status overview and raised count", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_LEADER });
+    mockDashboard(TEAM_LEADER);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("open: 2")).toBeInTheDocument();
     expect(screen.getByText("pending approval: 2")).toBeInTheDocument();
@@ -242,7 +262,7 @@ describe("DashboardPage — team_leader section", () => {
   });
 
   it("lists the pending-approval queue", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_LEADER });
+    mockDashboard(TEAM_LEADER);
     renderWithQuery(<DashboardPage />);
     expect(
       await screen.findByText("Printer offline again"),
@@ -251,7 +271,7 @@ describe("DashboardPage — team_leader section", () => {
   });
 
   it("lists the decision history", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_LEADER });
+    mockDashboard(TEAM_LEADER);
     renderWithQuery(<DashboardPage />);
     const rejected = await screen.findByRole("row", { name: /rejected/ });
     expect(rejected).toHaveTextContent("#4");
@@ -261,8 +281,7 @@ describe("DashboardPage — team_leader section", () => {
   });
 
   it("renders empty states for an empty queue and history (SC-006)", async () => {
-    api.GET.mockResolvedValue({
-      data: {
+    mockDashboard({
         super_admin: null,
         team_leader: {
           team_status_overview: {
@@ -280,8 +299,7 @@ describe("DashboardPage — team_leader section", () => {
         },
         team_member: null,
         support_member: null,
-      },
-    });
+      });
     renderWithQuery(<DashboardPage />);
     expect(
       await screen.findByText("No pending approvals"),
@@ -312,7 +330,7 @@ const SUPPORT_MEMBER = {
 
 describe("DashboardPage — support_member section", () => {
   it("renders assigned-by-status groups", async () => {
-    api.GET.mockResolvedValue({ data: SUPPORT_MEMBER });
+    mockDashboard(SUPPORT_MEMBER);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("new: 2")).toBeInTheDocument();
     expect(screen.getByText("in progress: 3")).toBeInTheDocument();
@@ -322,7 +340,7 @@ describe("DashboardPage — support_member section", () => {
   });
 
   it("renders the priority breakdown, including a zero priority", async () => {
-    api.GET.mockResolvedValue({ data: SUPPORT_MEMBER });
+    mockDashboard(SUPPORT_MEMBER);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("low: 1")).toBeInTheDocument();
     expect(screen.getByText("medium: 2")).toBeInTheDocument();
@@ -331,8 +349,7 @@ describe("DashboardPage — support_member section", () => {
   });
 
   it("renders explicit zero states for a member with zero assignments", async () => {
-    api.GET.mockResolvedValue({
-      data: {
+    mockDashboard({
         super_admin: null,
         team_leader: null,
         team_member: null,
@@ -348,8 +365,7 @@ describe("DashboardPage — support_member section", () => {
           },
           assigned_by_priority: { low: 0, medium: 0, high: 0, critical: 0 },
         },
-      },
-    });
+      });
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("new: 0")).toBeInTheDocument();
     expect(screen.getByText("total: 0")).toBeInTheDocument();
@@ -415,7 +431,7 @@ const TEAM_MEMBER = {
 
 describe("DashboardPage — team_member section", () => {
   it("renders raised tickets with their statuses and awaiting-response count", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_MEMBER });
+    mockDashboard(TEAM_MEMBER);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("My broken printer")).toBeInTheDocument();
     expect(screen.getByText("My older request")).toBeInTheDocument();
@@ -423,7 +439,7 @@ describe("DashboardPage — team_member section", () => {
   });
 
   it("renders the newest-first activity feed", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_MEMBER });
+    mockDashboard(TEAM_MEMBER);
     renderWithQuery(<DashboardPage />);
     const items = await screen.findAllByTestId("activity-item");
     expect(items).toHaveLength(2);
@@ -432,8 +448,7 @@ describe("DashboardPage — team_member section", () => {
   });
 
   it("renders empty states with no tickets and no activity (SC-006)", async () => {
-    api.GET.mockResolvedValue({
-      data: {
+    mockDashboard({
         super_admin: null,
         team_leader: null,
         team_member: {
@@ -451,8 +466,7 @@ describe("DashboardPage — team_member section", () => {
           recent_activity: [],
         },
         support_member: null,
-      },
-    });
+      });
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
     expect(screen.getByText("No recent activity")).toBeInTheDocument();
@@ -461,7 +475,7 @@ describe("DashboardPage — team_member section", () => {
 
 describe("DashboardPage — User Story 4 enhancements", () => {
   it("renders a Needs Attention section at the top for Super Admin pending approvals", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     const attention = await screen.findByRole("region", { name: /needs attention/i });
     expect(attention).toBeInTheDocument();
@@ -470,14 +484,14 @@ describe("DashboardPage — User Story 4 enhancements", () => {
   });
 
   it("renders DonutChart and BarChart for Super Admin org data", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByRole("img", { name: /status breakdown/i })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /team distribution/i })).toBeInTheDocument();
   });
 
   it("renders Needs Attention for Team Leader pending queue", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_LEADER });
+    mockDashboard(TEAM_LEADER);
     renderWithQuery(<DashboardPage />);
     const attention = await screen.findByRole("region", { name: /needs attention/i });
     expect(attention).toBeInTheDocument();
@@ -492,7 +506,7 @@ describe("DashboardPage — User Story 4 enhancements", () => {
         assigned_by_priority: { low: 1, medium: 2, high: 3, critical: 2 },
       },
     };
-    api.GET.mockResolvedValue({ data: supportWithCritical });
+    mockDashboard(supportWithCritical);
     renderWithQuery(<DashboardPage />);
     const attention = await screen.findByRole("region", { name: /needs attention/i });
     expect(attention).toBeInTheDocument();
@@ -501,7 +515,7 @@ describe("DashboardPage — User Story 4 enhancements", () => {
   });
 
   it("renders Needs Attention for Member awaiting response tickets", async () => {
-    api.GET.mockResolvedValue({ data: TEAM_MEMBER });
+    mockDashboard(TEAM_MEMBER);
     renderWithQuery(<DashboardPage />);
     const attention = await screen.findByRole("region", { name: /needs attention/i });
     expect(attention).toBeInTheDocument();
@@ -510,7 +524,7 @@ describe("DashboardPage — User Story 4 enhancements", () => {
   });
 
   it("ensures KPI total figure matches the team stats total cell (FR-019)", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     renderWithQuery(<DashboardPage />);
     const totalTile = await screen.findByTestId("kpi-tile-total");
     expect(totalTile).toHaveTextContent("42");
@@ -520,7 +534,7 @@ describe("DashboardPage — User Story 4 enhancements", () => {
   });
 
   it("uses responsive grid classes that reflow to single column on small screens (FR-020)", async () => {
-    api.GET.mockResolvedValue({ data: SUPER_ADMIN });
+    mockDashboard(SUPER_ADMIN);
     const { container } = renderWithQuery(<DashboardPage />);
     await screen.findByRole("region", { name: /needs attention/i });
     const grid = container.querySelector(".grid-cols-1");
