@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.api import (
     assistant,
     auth,
+    escalation,
     notifications,
     categories,
     dashboard,
@@ -38,6 +39,9 @@ def create_app() -> FastAPI:
     # parametrized GET /api/tickets/{ticket_id} route (422 on int parse).
     app.include_router(triage.router)
     app.include_router(tickets.router)
+    # Feature 016: own /api/escalation-flags prefix — no ordering dependency
+    # on the parametrized tickets routes.
+    app.include_router(escalation.router)
     app.include_router(notifications.router)
     app.include_router(dashboard.router)
     return app

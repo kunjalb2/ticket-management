@@ -18,6 +18,11 @@ from sqlalchemy.sql.selectable import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import UserRole
+from app.models.escalation import (
+    EscalationDecisionRecord,
+    EvaluationLayer as EscalationEvaluationLayer,
+    RiskReason as EscalationRiskReason,
+)
 from app.models.team import Team
 from app.models.team_leader import TeamLeader
 from app.models.ticket import Ticket, TicketPriority, TicketStatus
@@ -29,6 +34,7 @@ from app.schemas.ai_recommendation import (
     AiRecommendationDetail,
     RecommendationResponse,
 )
+from app.schemas.escalation import EscalationApplyRequest
 from app.schemas.ticket import (
     StatusChangeDetail,
     TicketCreate,
@@ -535,6 +541,98 @@ async def change_status(
     await db.commit()
     await db.refresh(ticket)
     return ticket
+
+
+# --- Feature 016: governed priority escalation (D8) -----------------------------------
+
+
+async def change_priority(
+    db: AsyncSession,
+    ticket_id: int,
+    actor: User,
+    recommendation: "EscalationApplyRequest",
+) -> tuple[TicketPriority, TicketPriority]:
+    """The single governed priority-mutation path (feature 016, research
+    D8): row-locked → scope gate (leader/admin per `_can_see_ticket`
+    semantics, D11) → actionable-status check → strict ladder-step
+    validation against the locked row → priority update → `priority_changed`
+    history event (human actor, full recommendation detail) → immutable
+    `escalation_decision_records` audit row → single commit (all-or-nothing).
+
+    Conflicts raise typed HTTP errors the router maps as-is: 409 for a lost
+    race / non-actionable ticket, 422 for an illegal ladder step (no
+    downgrades, no skips — the suggestion is validated against the LOCKED
+    row, never the stale client view)."""
+    ticket = await _lock_ticket(db, ticket_id)
+    if not await _can_see_ticket(db, actor, ticket):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ticket not found",
+        )
+    if ticket.status not in WORKABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Priority can only be escalated while the ticket is open, in progress, or on hold",
+        )
+
+    previous = ticket.priority
+    suggested = recommendation.suggested_priority
+    if suggested == previous:
+        # Lost race: another actor already brought the ticket to the
+        # suggested priority (edge case: one escalation applies, the other
+        # receives a normal conflict outcome).
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The ticket is already at the suggested priority",
+        )
+    ladder = [TicketPriority.low, TicketPriority.medium, TicketPriority.high, TicketPriority.critical]
+    if ladder.index(suggested) != ladder.index(previous) + 1:
+        # Downgrades and skips are never legal echoes (no downgrade/skip).
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "The suggested priority must be exactly one step above the "
+                "ticket's current priority"
+            ),
+        )
+
+    ticket.priority = suggested
+    # Recorded exactly as the human confirmed it (validated echo, D10).
+    detail = {
+        "previous_priority": previous.value,
+        "new_priority": suggested.value,
+        "recommendation": {
+            "risk_reason": recommendation.risk_reason,
+            "suggested_priority": suggested.value,
+            "evaluation_layer": recommendation.evaluation_layer,
+            "model": recommendation.model,
+            "rationale": recommendation.rationale,
+        },
+    }
+    _add_history(
+        db, ticket.id, HistoryEventType.priority_changed, actor,
+        from_status=ticket.status,
+        to_status=ticket.status,
+        detail=detail,
+    )
+    # Final value read from the locked row, never trusted from the client.
+    db.add(
+        EscalationDecisionRecord(
+            ticket_id=ticket.id,
+            risk_reason=EscalationRiskReason(recommendation.risk_reason),
+            suggested_priority=suggested,
+            rationale=recommendation.rationale,
+            evaluation_layer=EscalationEvaluationLayer(
+                recommendation.evaluation_layer
+            ),
+            model=recommendation.model,
+            final_priority=ticket.priority,
+            acted_by=actor.id,
+        )
+    )
+    await db.commit()
+    await db.refresh(ticket)
+    return previous, ticket.priority
 
 
 class AiAssignOutcome(enum.Enum):

@@ -1,6 +1,8 @@
 import type { components } from "../../api/schema";
 import { formatHours, formatCount, formatDate } from "../../lib/format";
 import { useDashboard } from "./hooks";
+import { useEscalationFlags } from "../escalation/hooks";
+import { EscalationRiskSection } from "../escalation/EscalationRiskSection";
 import { Card } from "../../components/ui/Card";
 import { DonutChart } from "../../components/ui/charts/DonutChart";
 import { BarChart } from "../../components/ui/charts/BarChart";
@@ -279,6 +281,10 @@ function DecisionHistory({ history }: { history: DecisionHistoryItem[] }) {
  */
 export default function DashboardPage() {
   const dashboard = useDashboard();
+  // Feature 016 (research D13): separate query — a slow AI enrichment can
+  // never delay the dashboard payload (SC-001). Disabled for members, so
+  // their dashboard is byte-identical (SC-005).
+  const escalationFlags = useEscalationFlags();
 
   if (dashboard.isLoading) {
     return (
@@ -296,7 +302,10 @@ export default function DashboardPage() {
   }
   const data = dashboard.data;
 
-  // Build Needs Attention items per role
+  // Build Needs Attention items per role. Feature 016 (FR-002): one
+  // "At-risk tickets" item for leader/admin, count = active flags; while
+  // the flags query is loading/degraded the count is simply 0 (hidden).
+  const activeFlags = escalationFlags.data?.summary.active ?? 0;
   const superAdminAttention: AttentionItem[] = data.super_admin
     ? [
         {
@@ -305,6 +314,12 @@ export default function DashboardPage() {
           count: data.super_admin.pending_approvals,
           href: "/approvals",
           description: "Tickets requiring administrative or leader authorization",
+        },
+        {
+          id: "at_risk_tickets",
+          label: "At-risk tickets",
+          count: activeFlags,
+          description: "Tickets flagged as escalation risks in your scope",
         },
       ]
     : [];
@@ -317,6 +332,12 @@ export default function DashboardPage() {
           count: data.team_leader.pending_queue.length,
           href: "/approvals",
           description: "Tickets submitted by your team members awaiting decision",
+        },
+        {
+          id: "at_risk_tickets",
+          label: "At-risk tickets",
+          count: activeFlags,
+          description: "Tickets flagged as escalation risks in your scope",
         },
       ]
     : [];
@@ -357,6 +378,9 @@ export default function DashboardPage() {
           </div>
 
           <NeedsAttention items={superAdminAttention} />
+
+          {/* Feature 016: escalation-risk section (leader/admin only). */}
+          <EscalationRiskSection />
 
           <StatusTiles counts={data.super_admin.status_counts} />
 
@@ -488,6 +512,9 @@ export default function DashboardPage() {
           </div>
 
           <NeedsAttention items={teamLeaderAttention} />
+
+          {/* Feature 016: escalation-risk section (leader/admin only). */}
+          <EscalationRiskSection />
 
           <StatusTiles counts={data.team_leader.team_status_overview} />
 

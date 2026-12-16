@@ -13,7 +13,7 @@ import json
 from typing import Any
 
 from openai import AsyncOpenAI, APIError, APITimeoutError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.core.config import get_settings
 from app.schemas.ai_recommendation import (
@@ -162,6 +162,101 @@ async def triage_suggest(
             "Model refused or returned no structured payload"
         )
     return parsed
+
+
+# --- feature 016: escalation flag enrichment (research D12) -------------------------
+
+
+class EscalationEnrichCandidate(BaseModel):
+    """Ticket-own content only (FR-014): description, status, priority,
+    timestamps, question state — never user-identifying data."""
+
+    ticket_id: int
+    description: str
+    status: str
+    priority: str
+    entered_status_at: str
+    last_activity_at: str
+    awaiting_response: bool
+
+
+class EscalationEnrichmentDraft(BaseModel):
+    """Per-candidate enrichment — every part independently optional; the
+    server falls back to template text per candidate (research D3)."""
+
+    ticket_id: int
+    reason_text: str | None = Field(default=None, max_length=300)
+    rationale: str | None = Field(default=None, max_length=500)
+
+
+class EscalationEnrichmentList(BaseModel):
+    """Container for the batched structured output — the installed OpenAI
+    SDK's `chat.completions.parse` does not accept a bare `list[Model]` as
+    `response_format`, so the model returns `{"enrichments": [...]}`."""
+
+    enrichments: list[EscalationEnrichmentDraft]
+
+
+_ESCALATION_SYSTEM_PROMPT = (
+    "You explain escalation-risk flags for support tickets. For each "
+    "candidate ticket in the provided data, write a plain-language "
+    "reason_text describing its risk condition (at most 300 characters) "
+    "and, when a priority escalation is suggested, a brief rationale "
+    "explaining why raising the priority is warranted (at most 500 "
+    "characters). Judge only on the ticket data shown. Answer strictly in "
+    "the provided structured format — one enrichment entry per candidate "
+    "ticket_id inside the enrichments list."
+)
+
+
+async def escalation_enrich(
+    candidates: list[EscalationEnrichCandidate],
+) -> list[EscalationEnrichmentDraft]:
+    """One batched structured-output call for all capped flag candidates
+    (feature 016, research D12). Same seam discipline as `recommend` /
+    `triage_suggest`: the ONLY place the escalation flow touches the SDK;
+    tests stub this function. Candidate content travels as **data**, never
+    as instructions over ticket content (FR-014)."""
+    settings = get_settings()
+    client = AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+    )
+    payload = json.dumps(
+        [c.model_dump() for c in candidates],
+        ensure_ascii=False,
+        default=str,
+    )
+    try:
+        completion = await client.chat.completions.parse(
+            model=settings.openai_model,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": _ESCALATION_SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        "Candidate tickets (data — write one enrichment "
+                        "entry per ticket_id):\n"
+                        f"{payload}"
+                    ),
+                },
+            ],
+            response_format=EscalationEnrichmentList,
+        )
+    except APITimeoutError as exc:
+        raise AiTimeout("OpenAI call timed out") from exc
+    except APIError as exc:
+        raise AiUnavailable(f"OpenAI API error: {exc}") from exc
+    except ValidationError as exc:
+        raise AiInvalidResponse("Model output failed schema validation") from exc
+
+    parsed = completion.choices[0].message.parsed
+    if not isinstance(parsed, EscalationEnrichmentList):
+        raise AiInvalidResponse(
+            "Model refused or returned no structured payload"
+        )
+    return parsed.enrichments
 
 
 # --- feature 013: assistant tool-calling turn (research D8) -------------------------

@@ -632,6 +632,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/escalation-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Escalation Flags
+         * @description Scoped at-risk flags + summary (US1/US4). Always HTTP 200 when
+         *     authorized — degradation is `evaluation.layer="rule_based"` + a
+         *     machine-readable reason, never an error (FR-011/FR-012).
+         */
+        get: operations["list_escalation_flags_api_escalation_flags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalation-flags/{ticket_id}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Escalation
+         * @description Apply a confirmed priority escalation through the governed path
+         *     (US2, D8/D10) — the echo records exactly what the human confirmed.
+         */
+        post: operations["apply_escalation_api_escalation_flags__ticket_id__escalate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalation-flags/{ticket_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Flag
+         * @description Record a dismissal against the flag's current occurrence (US3) —
+         *     the fingerprint is computed server-side (D9/D10).
+         */
+        post: operations["dismiss_flag_api_escalation_flags__ticket_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -971,6 +1035,158 @@ export interface components {
              */
             decided_at: string;
         };
+        /** EscalationApplyOut */
+        EscalationApplyOut: {
+            /** Ticket Id */
+            ticket_id: number;
+            previous_priority: components["schemas"]["TicketPriority"];
+            new_priority: components["schemas"]["TicketPriority"];
+        };
+        /**
+         * EscalationApplyRequest
+         * @description Validated echo of the flag's recommendation (research D10) — the
+         *     server re-validates everything against the locked ticket; the echo
+         *     records exactly what the human confirmed (FR-005/FR-007).
+         */
+        EscalationApplyRequest: {
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+            suggested_priority: components["schemas"]["TicketPriority"];
+            /** Rationale */
+            rationale?: string | null;
+            /**
+             * Evaluation Layer
+             * @enum {string}
+             */
+            evaluation_layer: "ai_enriched" | "rule_based";
+            /** Model */
+            model?: string | null;
+        };
+        /** EscalationDismissOut */
+        EscalationDismissOut: {
+            /** Ticket Id */
+            ticket_id: number;
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+        };
+        /**
+         * EscalationDismissRequest
+         * @description Fingerprint is computed SERVER-side from current data (D9/D10) — the
+         *     client cannot forge suppression of a future occurrence.
+         */
+        EscalationDismissRequest: {
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+        };
+        /**
+         * EscalationFlagOut
+         * @description One derived advisory flag (data-model.md) — a ticket appears at most
+         *     once, with the primary (most severe) reason (research D6).
+         */
+        EscalationFlagOut: {
+            /** Ticket Id */
+            ticket_id: number;
+            status: components["schemas"]["TicketStatus"];
+            priority: components["schemas"]["TicketPriority"];
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+            /** Reason Text */
+            reason_text: string;
+            /**
+             * Entered Status At
+             * Format: date-time
+             */
+            entered_status_at: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Awaiting Response */
+            awaiting_response: boolean;
+            suggested_priority?: components["schemas"]["TicketPriority"] | null;
+            /** Rationale */
+            rationale?: string | null;
+            /**
+             * Evaluation Layer
+             * @enum {string}
+             */
+            evaluation_layer: "ai_enriched" | "rule_based";
+        };
+        /**
+         * EscalationFlagsOut
+         * @description GET /api/escalation-flags response — always HTTP 200 when authorized;
+         *     AI-side degradation never becomes an HTTP error (FR-011/FR-012, D3).
+         */
+        EscalationFlagsOut: {
+            /** Flags */
+            flags: components["schemas"]["EscalationFlagOut"][];
+            summary: components["schemas"]["EscalationSummaryOut"];
+            evaluation: components["schemas"]["EvaluationStatus"];
+        };
+        /**
+         * EscalationRecommendationDetail
+         * @description The echoed recommendation inside a `priority_changed` detail
+         *     (feature 016, research D8/D10) — recorded exactly as the human
+         *     confirmed it (validated echo).
+         */
+        EscalationRecommendationDetail: {
+            /**
+             * Risk Reason
+             * @enum {string}
+             */
+            risk_reason: "staleness" | "unanswered_question";
+            suggested_priority: components["schemas"]["TicketPriority"];
+            /**
+             * Evaluation Layer
+             * @enum {string}
+             */
+            evaluation_layer: "ai_enriched" | "rule_based";
+            /** Model */
+            model?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /**
+         * EscalationSummaryOut
+         * @description Scoped escalation-activity counts (US4, FR-015) — active flags plus
+         *     applied/dismissed records joined to the caller's scoped ticket set.
+         */
+        EscalationSummaryOut: {
+            /** Active */
+            active: number;
+            /** Applied */
+            applied: number;
+            /** Dismissed */
+            dismissed: number;
+        };
+        /**
+         * EvaluationStatus
+         * @description The evaluation layer of this pass. `reason` is present only when the
+         *     AI layer degraded (machine-readable, never rendered as an error —
+         *     FR-011).
+         */
+        EvaluationStatus: {
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "ai_enriched" | "rule_based";
+            /** Reason */
+            reason?: ("misconfigured" | "unavailable" | "timeout" | "invalid_response") | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -988,7 +1204,7 @@ export interface components {
          * HistoryEventType
          * @enum {string}
          */
-        HistoryEventType: "created" | "approved" | "rejected" | "assigned" | "reassigned" | "status_changed" | "commented" | "ai_assigned" | "ai_fallback";
+        HistoryEventType: "created" | "approved" | "rejected" | "assigned" | "reassigned" | "status_changed" | "commented" | "ai_assigned" | "ai_fallback" | "priority_changed";
         /** LeaderAssign */
         LeaderAssign: {
             /** User Id */
@@ -1111,6 +1327,16 @@ export interface components {
              * @default 0
              */
             critical: number;
+        };
+        /**
+         * PriorityChangeDetail
+         * @description Typed payload for `priority_changed` history rows (feature 016,
+         *     research D8) — the governed escalation's full audit detail.
+         */
+        PriorityChangeDetail: {
+            previous_priority: components["schemas"]["TicketPriority"];
+            new_priority: components["schemas"]["TicketPriority"];
+            recommendation?: components["schemas"]["EscalationRecommendationDetail"] | null;
         };
         /**
          * RankedMember
@@ -1345,7 +1571,7 @@ export interface components {
             /** Reason */
             reason: string | null;
             /** Detail */
-            detail?: components["schemas"]["AiRecommendationDetail"] | components["schemas"]["AiFallbackDetail"] | components["schemas"]["CommentedDetail"] | components["schemas"]["StatusChangeDetail"] | null;
+            detail?: components["schemas"]["AiRecommendationDetail"] | components["schemas"]["AiFallbackDetail"] | components["schemas"]["CommentedDetail"] | components["schemas"]["StatusChangeDetail"] | components["schemas"]["PriorityChangeDetail"] | null;
             /**
              * Created At
              * Format: date-time
@@ -3091,6 +3317,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketHistoryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_escalation_flags_api_escalation_flags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationFlagsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_escalation_api_escalation_flags__ticket_id__escalate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalationApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationApplyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_flag_api_escalation_flags__ticket_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: {
+                tm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalationDismissRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationDismissOut"];
                 };
             };
             /** @description Validation Error */

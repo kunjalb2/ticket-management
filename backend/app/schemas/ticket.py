@@ -17,6 +17,7 @@ from app.schemas.ai_recommendation import (
     AiFallbackDetail,
     AiRecommendationDetail,
 )
+from app.schemas.escalation import EvaluationLayer, RiskReason
 from app.schemas.triage import TriageSuggestionContext
 
 
@@ -118,6 +119,27 @@ class StatusChangeDetail(BaseModel):
     source: str
 
 
+class EscalationRecommendationDetail(BaseModel):
+    """The echoed recommendation inside a `priority_changed` detail
+    (feature 016, research D8/D10) — recorded exactly as the human
+    confirmed it (validated echo)."""
+
+    risk_reason: RiskReason
+    suggested_priority: TicketPriority
+    evaluation_layer: EvaluationLayer
+    model: str | None = None
+    rationale: str | None = None
+
+
+class PriorityChangeDetail(BaseModel):
+    """Typed payload for `priority_changed` history rows (feature 016,
+    research D8) — the governed escalation's full audit detail."""
+
+    previous_priority: TicketPriority
+    new_priority: TicketPriority
+    recommendation: EscalationRecommendationDetail | None = None
+
+
 class TicketHistoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -139,6 +161,7 @@ class TicketHistoryOut(BaseModel):
         | AiFallbackDetail
         | CommentedDetail
         | StatusChangeDetail
+        | PriorityChangeDetail
         | None
     ) = None
     created_at: datetime

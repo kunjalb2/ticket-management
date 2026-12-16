@@ -42,6 +42,8 @@ const EVENT_LABEL: Record<HistoryEventType, string> = {
   commented: "commented",
   ai_assigned: "Assigned by AI",
   ai_fallback: "AI assignment failed",
+  // Feature 016 — governed priority escalation (human actor).
+  priority_changed: "priority changed",
 };
 
 const userName = (u: { full_name: string } | null | undefined) =>

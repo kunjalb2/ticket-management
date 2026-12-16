@@ -48,6 +48,16 @@ export type TriageSuggestionContext =
 export type TriageInsights = components["schemas"]["TriageInsights"];
 export type TriageCategoryOverride =
   components["schemas"]["TriageCategoryOverride"];
+// Feature 016 — escalation risk flags (types from the generated schema).
+export type EscalationFlags = components["schemas"]["EscalationFlagsOut"];
+export type EscalationFlag = components["schemas"]["EscalationFlagOut"];
+export type EscalationSummary = components["schemas"]["EscalationSummaryOut"];
+export type EscalationApplyInput =
+  components["schemas"]["EscalationApplyRequest"];
+export type EscalationApplyOut =
+  components["schemas"]["EscalationApplyOut"];
+export type EscalationDismissOut =
+  components["schemas"]["EscalationDismissOut"];
 
 export type Role = UserPublic["role"];
 export type ProficiencyLevel = "Beginner" | "Intermediate" | "Expert";

@@ -116,6 +116,58 @@ async def ticket_is_awaiting_response(
     return compute_awaiting_response(list(comments), ticket)
 
 
+def find_unanswered_question_id(
+    comments: list[TicketComment], ticket: Ticket
+) -> int | None:
+    """The id of the FIRST unanswered question, else None — the same loop as
+    `compute_awaiting_response`, returning the offending comment's id
+    instead of a bool (feature 016: the condition fingerprint, research
+    D9). Pure function — same ordering key and respondent rule."""
+    ordered = sorted(
+        comments,
+        key=lambda c: (c.created_at is not None, c.created_at, c.id),
+    )
+    for index, question in enumerate(ordered):
+        if not question.is_question:
+            continue
+        respondent_id = (
+            ticket.assigned_to
+            if question.author_id == ticket.created_by
+            else ticket.created_by
+        )
+        if respondent_id is None:
+            continue  # no respondent exists → never awaiting (FR-016)
+        answered = any(
+            later.author_id == respondent_id
+            for later in ordered[index + 1 :]
+        )
+        if not answered:
+            return question.id
+    return None
+
+
+async def unanswered_question_map(
+    db: AsyncSession, tickets: list[Ticket]
+) -> dict[int, int | None]:
+    """Batched unanswered-question ids for escalation detection (feature
+    016, research D5) — ONE query fetches every comment for all ticket ids,
+    grouped per ticket and run through the pure
+    `find_unanswered_question_id` (never N+1). Identical respondent
+    semantics as `awaiting_response_map`: a non-None id implies awaiting."""
+    if not tickets:
+        return {}
+    ticket_ids = [t.id for t in tickets]
+    result = await db.execute(
+        select(TicketComment).where(TicketComment.ticket_id.in_(ticket_ids))
+    )
+    by_ticket: dict[int, list[TicketComment]] = {t.id: [] for t in tickets}
+    for comment in result.scalars():
+        by_ticket[comment.ticket_id].append(comment)
+    return {
+        t.id: find_unanswered_question_id(by_ticket[t.id], t) for t in tickets
+    }
+
+
 async def awaiting_response_map(
     db: AsyncSession, tickets: list[Ticket]
 ) -> dict[int, bool]:
