@@ -17,12 +17,17 @@ from app.schemas.ai_recommendation import (
     AiFallbackDetail,
     AiRecommendationDetail,
 )
+from app.schemas.triage import TriageSuggestionContext
 
 
 class TicketCreate(BaseModel):
     category_id: int
     description: str = Field(min_length=1, max_length=2000)
     priority: TicketPriority
+    # Additive optional (feature 015, contracts/triage-api.md §2, research
+    # D5) — present only when a suggestion strip was displayed for this form
+    # session; absent/null behavior is byte-identical to pre-015 (US1-5).
+    triage_suggestion: TriageSuggestionContext | None = None
 
     @field_validator("description")
     @classmethod

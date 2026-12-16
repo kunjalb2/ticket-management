@@ -19,6 +19,7 @@ import RosterPage from "./features/roster/TeamRosterPage";
 import SkillProfilePage from "./features/skill-profile/SkillProfilePage";
 import NotificationsPage from "./features/notifications/NotificationsPage";
 import AssistantPage from "./features/assistant/AssistantPage";
+import TriageInsightsPage from "./features/triage/TriageInsightsPage";
 
 export const routes: RouteObject[] = [
   {
@@ -148,6 +149,17 @@ export const routes: RouteObject[] = [
         // (spec FR-006) — plain auth guard, no role restriction.
         path: "assistant",
         element: <AssistantPage />,
+      },
+      {
+        // Feature 015: leader-scoped triage suggestion accuracy (FR-010) —
+        // URL-routed primary view (Principle VIII), members get 403
+        // server-side and no nav entry client-side.
+        path: "triage-insights",
+        element: (
+          <RequireRole roles={["team_leader", "super_admin"]}>
+            <TriageInsightsPage />
+          </RequireRole>
+        ),
       },
       {
         path: "*",

@@ -279,3 +279,101 @@ async def test_assistant_chat_api_error_raises_typed_error(
     scripted(APIError("boom", request=httpx.Request("POST", "http://x"), body=None))
     with pytest.raises(adapter.AiUnavailable):
         await adapter.assistant_chat([{"role": "user", "content": "q"}], [])
+
+
+# --- feature 015: triage_suggest (T002) ---------------------------------------------
+
+
+def triage_completion(parsed: Any) -> Any:
+    """A stand-in for the SDK parsed-completion shape for triage calls."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(parsed=parsed))]
+    )
+
+
+def triage_draft(**parts: Any) -> Any:
+    from app.schemas.triage import TriageSuggestionDraft
+
+    return TriageSuggestionDraft.model_validate(parts)
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_sends_structured_format_and_temperature(
+    recorder: Recorder, scripted
+) -> None:
+    from app.schemas.triage import TriageSuggestionDraft
+
+    scripted(triage_completion(triage_draft(category="Network", priority="high")))
+    result = await adapter.triage_suggest(
+        "VPN drops every morning", ["Network", "Hardware", "Access"]
+    )
+    assert isinstance(result, TriageSuggestionDraft)
+    assert result.category == "Network"
+    assert result.priority == "high"
+    assert recorder.parse_kwargs is not None
+    assert recorder.parse_kwargs["model"] == "test-model-9"
+    assert recorder.parse_kwargs["temperature"] == 0
+    assert recorder.parse_kwargs["response_format"] is TriageSuggestionDraft
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_prompt_carries_description_and_categories_as_data(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(triage_completion(triage_draft()))
+    await adapter.triage_suggest(
+        "VPN drops every time I connect from home", ["Network", "Hardware"]
+    )
+    assert recorder.parse_kwargs is not None
+    serialized = str(recorder.parse_kwargs["messages"])
+    assert "VPN drops every time I connect from home" in serialized
+    assert "Network" in serialized
+    assert "Hardware" in serialized
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_timeout_maps_to_ai_timeout(
+    recorder: Recorder, scripted
+) -> None:
+    import httpx
+
+    scripted(APITimeoutError(request=httpx.Request("POST", "http://x")))
+    with pytest.raises(adapter.AiTimeout):
+        await adapter.triage_suggest("desc", ["Network"])
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_api_error_maps_to_ai_unavailable(
+    recorder: Recorder, scripted
+) -> None:
+    import httpx
+
+    scripted(APIError("boom", request=httpx.Request("POST", "http://x"), body=None))
+    with pytest.raises(adapter.AiUnavailable):
+        await adapter.triage_suggest("desc", ["Network"])
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_refusal_maps_to_ai_invalid_response(
+    recorder: Recorder, scripted
+) -> None:
+    scripted(triage_completion(None))  # refusal / no parsed payload
+    with pytest.raises(adapter.AiInvalidResponse):
+        await adapter.triage_suggest("desc", ["Network"])
+
+
+@pytest.mark.asyncio
+async def test_triage_suggest_schema_violation_maps_to_ai_invalid_response(
+    recorder: Recorder, scripted
+) -> None:
+    from pydantic import ValidationError
+
+    from app.schemas.triage import TriageSuggestionDraft
+
+    with pytest.raises(ValidationError) as exc_info:
+        TriageSuggestionDraft.model_validate({"category": []})
+    scripted(exc_info.value)
+    with pytest.raises(adapter.AiInvalidResponse):
+        await adapter.triage_suggest("desc", ["Network"])

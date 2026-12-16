@@ -40,6 +40,9 @@ export default function App() {
     ...(isLeader || isSupportLeader
       ? [{ path: "/roster", label: "Team Roster" }]
       : []),
+    ...(isAdmin || isLeader
+      ? [{ path: "/triage-insights", label: "Triage Insights" }]
+      : []),
     ...(user.role === "team_member"
       ? [
           { path: "/tickets/board", label: "Board" },

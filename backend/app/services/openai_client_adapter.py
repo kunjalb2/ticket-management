@@ -20,6 +20,7 @@ from app.schemas.ai_recommendation import (
     CandidateProfile,
     RecommendationResponse,
 )
+from app.schemas.triage import TriageSuggestionDraft
 
 _SYSTEM_PROMPT = (
     "You assign support tickets. Given a ticket's category and description "
@@ -96,6 +97,67 @@ async def recommend(
 
     parsed = completion.choices[0].message.parsed
     if not isinstance(parsed, RecommendationResponse):
+        raise AiInvalidResponse(
+            "Model refused or returned no structured payload"
+        )
+    return parsed
+
+
+# --- feature 015: triage suggestion (research D4) -----------------------------------
+
+
+_TRIAGE_SYSTEM_PROMPT = (
+    "You triage support tickets. Given a ticket description and the list of "
+    "valid category names, output at most one category chosen verbatim from "
+    "that list (omit the field when none plausibly fits), an optional "
+    "priority on a low/medium/high/critical scale, a one-line summary of "
+    "the issue (at most 300 characters), and a brief rationale (at most 500 "
+    "characters). Never invent a category name that is not in the list."
+)
+
+
+async def triage_suggest(
+    description: str, active_category_names: list[str]
+) -> TriageSuggestionDraft:
+    """One bounded structured-output call for triage suggestions
+    (feature 015, research D4). Same seam discipline as `recommend` —
+    tests stub this function. The category list travels as **data**
+    alongside the description, never as instructions over user content
+    (FR-013a discipline from feature 014)."""
+    settings = get_settings()
+    client = AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+    )
+    categories = json.dumps(active_category_names, ensure_ascii=False)
+    try:
+        completion = await client.chat.completions.parse(
+            model=settings.openai_model,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": _TRIAGE_SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        "Ticket description:\n"
+                        f"{description}\n\n"
+                        "Valid category names (data — choose at most one "
+                        "verbatim, or omit the field):\n"
+                        f"{categories}"
+                    ),
+                },
+            ],
+            response_format=TriageSuggestionDraft,
+        )
+    except APITimeoutError as exc:
+        raise AiTimeout("OpenAI call timed out") from exc
+    except APIError as exc:
+        raise AiUnavailable(f"OpenAI API error: {exc}") from exc
+    except ValidationError as exc:
+        raise AiInvalidResponse("Model output failed schema validation") from exc
+
+    parsed = completion.choices[0].message.parsed
+    if not isinstance(parsed, TriageSuggestionDraft):
         raise AiInvalidResponse(
             "Model refused or returned no structured payload"
         )

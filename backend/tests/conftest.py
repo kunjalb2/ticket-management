@@ -14,6 +14,20 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+# Feature 010: test configuration comes from the committed .env.testing
+# (contracts/test-env.md). override=False keeps the FR-008 precedence —
+# real environment variables win — so a developer's personal backend/.env
+# can never leak settings into a test run: values applied here become env
+# vars, which pydantic-settings reads ahead of any .env file.
+#
+# This MUST run before any `app.*` import: importing app.main executes
+# module-level `create_app()`, whose startup `get_settings()` call caches
+# the settings singleton — after that point .env.testing values could no
+# longer win (bug found by feature 015's outcome-recording tests: the
+# personal OPENAI_API_KEY leaked into the test process and fired the
+# background AI-assignment task against the dev DB).
+load_dotenv(Path(__file__).resolve().parents[1] / ".env.testing", override=False)
+
 import app.models  # noqa: F401 — register all tables on Base.metadata
 from app.core.config import get_settings
 from app.core.database import Base
@@ -21,13 +35,6 @@ from app.core.dependencies import get_db_session
 from app.main import create_app
 from app.models.category import Category
 from tests.helpers import DEFAULT_PASSWORD, make_leader, make_team, make_user
-
-# Feature 010: test configuration comes from the committed .env.testing
-# (contracts/test-env.md). override=False keeps the FR-008 precedence —
-# real environment variables win — so a developer's personal backend/.env
-# can never leak settings into a test run: values applied here become env
-# vars, which pydantic-settings reads ahead of any .env file.
-load_dotenv(Path(__file__).resolve().parents[1] / ".env.testing", override=False)
 
 settings = get_settings()
 TEST_DB_URL = settings.test_database_url

@@ -188,6 +188,17 @@ class TestTestEnvFile:
 
         assert os.environ["SESSION_TTL_DAYS"] == "3"
 
+    def test_test_process_settings_use_env_testing_key(self) -> None:
+        """Regression (feature 015): the cached settings singleton in a test
+        process must carry .env.testing's empty OPENAI_API_KEY. conftest
+        loads .env.testing before any app import because importing app.main
+        executes module-level create_app() whose startup get_settings() call
+        caches the singleton — reordering that leaked the personal .env key
+        into every test process and fired real background AI tasks."""
+        from app.core.config import get_settings
+
+        assert get_settings().openai_api_key == ""
+
 
 class TestTemplateParity:
     """US4 / SC-005: committed templates document every supported setting —

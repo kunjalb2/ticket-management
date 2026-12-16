@@ -99,6 +99,7 @@ describe("NewTicketPage", () => {
     await user.tab(); // priority
     await user.tab(); // description
     await user.type(screen.getByLabelText("Description"), "Need secondary monitor");
+    await user.tab(); // suggest fields button (feature 015)
     await user.tab(); // cancel button
     await user.tab(); // submit button
     await user.keyboard("{Enter}");
