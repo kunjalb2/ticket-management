@@ -547,7 +547,7 @@ Suppose you want to add "File attachments on tickets".
 
 8.  Run the gates:
        cd backend  && .venv/Scripts/python -m pytest
-       cd backend  && .venv/Scripts/python -m mypy app
+       cd backend  && .venv/Scripts/python -m mypy app mcp_server
        cd frontend && npm run test && npx tsc --noEmit
 
 9.  If an endpoint changed: restart backend, then
