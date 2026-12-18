@@ -218,3 +218,27 @@ class TestTemplateParity:
             f"template drift — missing: {sorted(expected - listed)}, "
             f"dead: {sorted(listed - expected)}"
         )
+
+
+class TestMcpUserEmail:
+    """Feature 017 (research D2): the MCP server's configured identity."""
+
+    def test_mcp_user_email_defaults_to_empty(self) -> None:
+        """Empty default = fail-closed/disabled: the MCP server can never
+        start with implicit data access."""
+        settings = Settings(
+            _env_file=BACKEND_DIR / "does-not-exist.env"  # type: ignore[arg-type]
+        )
+        assert settings.mcp_user_email == ""
+
+    def test_mcp_user_email_documented_in_backend_example(self) -> None:
+        """Feature-010 discipline: the setting is documented in
+        backend/.env.example with a comment explaining what it binds."""
+        content = (BACKEND_DIR / ".env.example").read_text(encoding="utf-8")
+        assert "MCP_USER_EMAIL=" in content
+        comment_lines = [
+            line.lower()
+            for line in content.splitlines()
+            if line.strip().startswith("#") and "mcp" in line.lower()
+        ]
+        assert comment_lines, "MCP_USER_EMAIL needs an explanatory comment"

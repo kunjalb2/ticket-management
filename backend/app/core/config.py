@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4.1-mini"
     openai_timeout_seconds: float = 10.0
 
+    # MCP tools server (feature 017, research D2). Binds the standalone MCP
+    # server to exactly one identity by email. EMPTY disables the server:
+    # it starts fail-closed and every tool answers `unavailable` without
+    # touching the database — never implicit data access.
+    mcp_user_email: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
