@@ -179,7 +179,7 @@ Then point the backend at it via `DATABASE_URL` in `backend/.env`, e.g.
 
 ```bash
 cd backend  && .venv/Scripts/python -m pytest       # unit + integration tests (needs local MySQL or hybrid db)
-cd backend  && .venv/Scripts/python -m mypy app     # strict type gate
+cd backend  && .venv/Scripts/python -m mypy app mcp_server     # strict type gate
 cd frontend && npm run test                          # component tests (vitest)
 cd frontend && npx tsc --noEmit                      # strict type gate
 ```

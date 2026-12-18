@@ -19,19 +19,19 @@ cd backend
 .venv/Scripts/python -m pytest                       # all tests (unit + integration)
 .venv/Scripts/python -m pytest tests/unit/test_user_service.py            # one file
 .venv/Scripts/python -m pytest tests/unit/test_user_service.py::test_name # one test
-.venv/Scripts/python -m mypy app                 # strict type gate
+.venv/Scripts/python -m mypy app mcp_server                 # strict type gate
 .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Tests require MySQL 8 on localhost:3306 (`root`, no password); integration tests auto-create/drop the `ticket_management_test` database. `pytest-asyncio` is in auto mode — async tests need no marker.
+Tests require MySQL 8 on localhost:3306 (`root`, no password); integration tests auto-create/drop the `ticket_management_test` database. `pytest-asyncio` is in auto mode — async tests need no marker. **Never run two pytest sessions concurrently** — all sessions share the one `ticket_management_test` DB.
 
-**Known pre-existing failures** (as of feature 013, fail identically on a clean tree — don't chase them in unrelated work): 9 backend AI-assignment tests (`tests/integration/test_ai_assignment*.py`, `test_ai_detail_visibility.py`, `test_ai_override_audit.py`, `tests/unit/test_ai_assignment_service.py` — greenlet/MissingGreenlet issues) plus 3 adapter error-construction tests (`tests/unit/test_openai_client_adapter.py::test_sdk_timeout_maps_to_ai_timeout`, `::test_connectivity_error_maps_to_ai_unavailable`, `::test_api_error_maps_to_ai_unavailable` — they build `APITimeoutError`/`APIError` with mock requests that the installed OpenAI SDK version rejects during construction) and one flaky frontend board test (`TicketBoardPage.test.tsx` same-column drop, pass/retry dependent). `npm run test` is otherwise green; mypy and `tsc --noEmit` are clean.
+**Known pre-existing failures** (as of feature 017, fail identically on a clean tree — don't chase them in unrelated work): 9 backend AI-assignment tests (`tests/integration/test_ai_assignment*.py`, `test_ai_detail_visibility.py`, `test_ai_override_audit.py`, `tests/unit/test_ai_assignment_service.py` — greenlet/MissingGreenlet issues) plus 3 adapter error-construction tests (`tests/unit/test_openai_client_adapter.py::test_sdk_timeout_maps_to_ai_timeout`, `::test_connectivity_error_maps_to_ai_unavailable`, `::test_api_error_maps_to_ai_unavailable` — they build `APITimeoutError`/`APIError` with mock requests that the installed OpenAI SDK version rejects during construction) and one flaky frontend board test (`TicketBoardPage.test.tsx` same-column drop, pass/retry dependent). `npm run test` is otherwise green; mypy and `tsc --noEmit` are clean.
 
 ### Environment files (feature 010)
 
 Environment-specific configuration lives in env files, never in source code — to change a setting for your environment, edit the file and restart; precedence is **real environment variable > `.env` > in-code default**:
 
-- `backend/.env` — personal backend values (git-ignored; holds secrets like `OPENAI_API_KEY`; empty key = AI flow disabled with `ai_fallback` history entries)
+- `backend/.env` — personal backend values (git-ignored; holds secrets like `OPENAI_API_KEY` — empty key = AI flow disabled with `ai_fallback` history entries — and `MCP_USER_EMAIL`, the feature-017 MCP server identity; empty = MCP server fail-closed/disabled)
 - `backend/.env.testing` — committed test-rig config (`TEST_DATABASE_URL`, empty `OPENAI_API_KEY`); loaded by `tests/conftest.py` with `override=False`, so tests always target the test DB even when a personal `.env` points elsewhere; **never put secrets in it**
 - `frontend/.env` — personal frontend values (`VITE_API_BASE_URL` for app code, `VITE_API_PROXY_TARGET` for the dev-server proxy)
 - `backend/.env.example` / `frontend/.env.example` — committed templates documenting every supported setting; parity tests (`tests/unit/test_config.py`, `src/api/env.test.ts`) fail on drift
@@ -83,7 +83,7 @@ INITIAL_ADMIN_PASSWORD=change-me-please .venv/Scripts/python scripts/create_init
 
 ### Features (build/dependency order)
 
-`specs/` numbering is also the dependency order: 001 user/team management (roles: Super Admin / Team Leader / Team Member; cookie sessions; many-to-many team leadership) → 002 issue categories (active + needs-approval flags) → 003 ticket lifecycle (state machine, immutable history, approval workflow, manual assignment) → 004 AI ticket assignment → 005 role-scoped dashboards + filterable ticket list → 006 frontend UI modernization (backend unchanged) → 007 skill profile management (completes 001's never-built skill/bio scope; feeds 004's AI matching) → 008 ticket comments/Q&A + notifications → 009 ticket Kanban board → 010 env-file configuration → 011 Docker deployment (`docker-compose.yml` at repo root; see below) → 012 bulk mark-notifications-read → 013 Ticket Assistant (chat assistant; see below) → 014 assistant smart drafting (one-prompt inference + assistant UI polish; see below).
+`specs/` numbering is also the dependency order: 001 user/team management (roles: Super Admin / Team Leader / Team Member; cookie sessions; many-to-many team leadership) → 002 issue categories (active + needs-approval flags) → 003 ticket lifecycle (state machine, immutable history, approval workflow, manual assignment) → 004 AI ticket assignment → 005 role-scoped dashboards + filterable ticket list → 006 frontend UI modernization (backend unchanged) → 007 skill profile management (completes 001's never-built skill/bio scope; feeds 004's AI matching) → 008 ticket comments/Q&A + notifications → 009 ticket Kanban board → 010 env-file configuration → 011 Docker deployment (`docker-compose.yml` at repo root; see below) → 012 bulk mark-notifications-read → 013 Ticket Assistant (chat assistant; see below) → 014 assistant smart drafting (one-prompt inference + assistant UI polish; see below) → 015 AI triage suggestions → 016 escalation risk flags → 017 MCP ticket tools server (stdio MCP surface over the domain services; see below).
 
 ### Backend layering (`backend/app/`)
 
@@ -94,6 +94,10 @@ INITIAL_ADMIN_PASSWORD=change-me-please .venv/Scripts/python scripts/create_init
 - **`core/dependencies.py`** — the **single enforcement point for auth**: `get_current_user` (cookie session lookup, expiry check, inactive-user cutoff) and `require_role(*roles)` (403 gate). Routers declare required roles via this factory; never check roles inline in handlers.
 
 Auth is cookie-session based (`tm_session` cookie, hashed token stored in DB, TTL from settings). Config is env-driven via Pydantic Settings (`app/core/config.py`), including `TEST_DATABASE_URL` for the test rig.
+
+### MCP ticket tools server (feature 017)
+
+Standalone stdio MCP server in `backend/mcp_server/` (sibling of `app/`; **one-way dependency** — `app/` never imports `mcp_server`, test-enforced in `tests/unit/test_mcp_boundary.py`). Launch with `cd backend && python -m mcp_server`; register in an MCP client per `specs/017-mcp-read-tools/quickstart.md`; full guide (client setup, auth model, adding tools, local→server deployment): `docs/mcp-server.md`. Four typed tools (`get_ticket`, `search_tickets`, `team_workload` read-only; `create_ticket` is the only write, gated by the client's tool-approval prompt) — thin skins over `ticket_service`/`comment_service`/`escalation_service`/`category_service`; no business rule restated. Identity: `MCP_USER_EMAIL` (Settings, empty = fail-closed — server starts but every tool answers `unavailable` with zero DB access); resolved once to an active User; 404 **and** 403 both map to the same `not_found` outcome (no existence leak, FR-002). No HTTP endpoint, schema, or migration change — the OpenAPI contract is untouched. The only `app/` touches ever: `mcp_user_email` setting (+ `.env.example`/parity test) and `escalation_service.is_stale` was already public (016). Type gate is `mypy app mcp_server`.
 
 ### Ticket lifecycle
 

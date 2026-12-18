@@ -563,7 +563,7 @@ cd backend && .venv/Scripts/python -m pytest tests/unit/test_user_service.py::te
 # all backend tests (integration tests auto-create/drop the ticket_management_test DB)
 cd backend && .venv/Scripts/python -m pytest
 # type gates
-cd backend && .venv/Scripts/python -m mypy app
+cd backend && .venv/Scripts/python -m mypy app mcp_server
 cd frontend && npx tsc --noEmit
 # component tests
 cd frontend && npm run test
@@ -639,7 +639,7 @@ by where you'll first hit them — learn each one when you reach it:
 | Frontend types don't match the API | Backend changed but wasn't restarted, or you forgot `npm run generate-api` |
 | Login always fails after restart? Check lockout | Too many bad attempts lock the account (`LOCKOUT_THRESHOLD` within `LOCKOUT_WINDOW_MINUTES`) — wait for the window or check `sessions` rows |
 | AI never assigns tickets | Expected without `OPENAI_API_KEY` — the system deliberately degrades to the manual flow with an `ai_fallback` history entry (that's a feature, not a bug) |
-| `mypy app` fails after your change | Fix the types — suppressions require an inline justification (Constitution II) |
+| `mypy app mcp_server` fails after your change | Fix the types — suppressions require an inline justification (Constitution II) |
 | Port already in use | Another uvicorn/vite is running; kill it or use another port |
 
 ---

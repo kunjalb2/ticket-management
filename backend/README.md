@@ -21,5 +21,5 @@ alembic upgrade head
 python scripts/create_initial_admin.py   # requires INITIAL_ADMIN_* env vars
 uvicorn app.main:app --reload --port 8000
 pytest
-mypy app   # strict
+mypy app mcp_server   # strict
 ```
